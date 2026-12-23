@@ -4,6 +4,7 @@
 ::  Gera o executável standalone em dist\RevivaX\RevivaX.exe
 :: ═══════════════════════════════════════════════════════════════
 setlocal
+pushd "%~dp0" || exit /b 1
 set "NO_PAUSE="
 if /I "%~1"=="--no-pause" set "NO_PAUSE=1"
 
@@ -17,7 +18,7 @@ echo.
 python --version >nul 2>&1
 if %errorlevel% neq 0 (
     echo  [ERRO] Python nao encontrado. Instale antes de compilar.
-    pause
+    if not defined NO_PAUSE pause
     exit /b 1
 )
 
@@ -25,10 +26,10 @@ if %errorlevel% neq 0 (
 python -m PyInstaller --version >nul 2>&1
 if %errorlevel% neq 0 (
     echo  [INFO] PyInstaller nao encontrado. Instalando...
-    pip install -r requirements-dev.txt
-    if %errorlevel% neq 0 (
+    python -m pip install -r requirements-dev.txt
+    if errorlevel 1 (
         echo  [ERRO] Falha ao instalar o PyInstaller.
-        pause
+        if not defined NO_PAUSE pause
         exit /b 1
     )
 )
@@ -38,8 +39,9 @@ echo.
 
 :: ── PyInstaller: empacota usando a spec oficial ───────────────────
 python -m PyInstaller --noconfirm --clean RevivaX.spec
+set "REVIVAX_BUILD_EXIT_CODE=%errorlevel%"
 
-if %errorlevel% equ 0 (
+if %REVIVAX_BUILD_EXIT_CODE% equ 0 (
     echo.
     echo  ╔══════════════════════════════════════════════════════╗
     echo  ║  [OK] Build concluido com sucesso!                  ║
@@ -60,4 +62,4 @@ if %errorlevel% equ 0 (
 
 echo.
 if not defined NO_PAUSE pause
-exit /b %errorlevel%
+exit /b %REVIVAX_BUILD_EXIT_CODE%

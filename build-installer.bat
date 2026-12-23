@@ -4,6 +4,7 @@
 ::  Requer build PyInstaller pronto em dist\RevivaX
 :: ═══════════════════════════════════════════════════════════════
 setlocal
+pushd "%~dp0" || exit /b 1
 
 echo.
 echo  ╔══════════════════════════════════════════════════════╗
@@ -14,7 +15,7 @@ echo.
 if not exist "dist\RevivaX\RevivaX.exe" (
     echo  [INFO] Build PyInstaller nao encontrado. Gerando primeiro...
     call build.bat --no-pause
-    if %errorlevel% neq 0 exit /b %errorlevel%
+    if errorlevel 1 exit /b 1
 )
 
 set "ISCC_CMD="

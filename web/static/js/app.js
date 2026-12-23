@@ -51,11 +51,21 @@ function applyTranslations() {
 
   const folderInput = document.getElementById('scan-folder-path');
   if (folderInput) folderInput.placeholder = t('recovery.folderPlaceholder');
+  const recoveryOutput = document.getElementById('recovery-output-dir');
+  if (recoveryOutput) recoveryOutput.placeholder = t('image.outputPlaceholder');
 
   const browseBtn = folderInput?.parentElement?.querySelector('button');
   if (browseBtn) {
     browseBtn.title = t('recovery.browseFolder');
     browseBtn.setAttribute('aria-label', t('recovery.browseFolder'));
+  }
+
+  const imageDirInput = document.getElementById('forensic-image-dir');
+  if (imageDirInput) imageDirInput.placeholder = t('image.outputPlaceholder');
+  const imageBrowseBtn = document.getElementById('browse-image-folder-btn');
+  if (imageBrowseBtn) {
+    imageBrowseBtn.title = t('image.selectFolder');
+    imageBrowseBtn.setAttribute('aria-label', t('image.selectFolder'));
   }
 
   const driveSelect = document.getElementById('scan-drive');
@@ -105,6 +115,7 @@ function setLanguage(lang, button = null) {
   updateFileTypesFilter();
   updateRecoverButton();
   if (state.scanResults.length > 0) displayScanResults();
+  toggleForensicImageOptions();
   if (state.currentSection === 'smart') loadSmartData();
   if (state.currentSection === 'logs') loadLogs();
   if (state.currentSection === 'dashboard') loadDashboardStats();
@@ -384,6 +395,23 @@ function getLocalizedProgressMessage(progress) {
   return progress.message || t('scan.inProgress');
 }
 
+function sanitizeImageNamePart(value) {
+  return String(value || 'source')
+    .replace(/^[\\/.]+/, '')
+    .replace(/[:\\/\s]+/g, '_')
+    .replace(/[^A-Za-z0-9_.-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    || 'source';
+}
+
+function buildForensicImagePath(source, outputDir) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '_');
+  const sourceName = sanitizeImageNamePart(source);
+  const separator = outputDir.includes('/') && !outputDir.includes('\\') ? '/' : '\\';
+  return `${outputDir.replace(/[\\/]+$/, '')}${separator}revivax_${sourceName}_${stamp}.img`;
+}
+
 // ============================================================
 // Navigation
 // ============================================================
@@ -429,8 +457,9 @@ async function apiPost(endpoint, data = {}) {
       },
       body: JSON.stringify(data)
     });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return await r.json();
+    const response = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(response?.error || `HTTP ${r.status}`);
+    return response;
   } catch (error) {
     if (error.message.includes('Failed to fetch') || error.name === 'TypeError') {
       showToast(t('api.offlineAbort'), 'error');
@@ -723,11 +752,98 @@ async function resetScanState({ clearServer = false, preserveControls = true } =
   }
 
   clearLocalScanState({ preserveControls });
+  document.getElementById('recovery-errors')?.classList.add('hidden');
 }
 
 async function prepareNewScan() {
   await resetScanState({ clearServer: true });
   showSection('recovery');
+}
+
+function isForensicImageFirstEnabled() {
+  return Boolean(document.getElementById('forensic-image-first')?.checked);
+}
+
+function toggleForensicImageOptions() {
+  const scanSource = document.getElementById('scan-source')?.value || 'drive';
+  const panel = document.getElementById('forensic-image-panel');
+  const options = document.getElementById('forensic-image-options');
+  const checkbox = document.getElementById('forensic-image-first');
+  const enabled = scanSource === 'drive';
+
+  if (!panel || !options || !checkbox) return;
+  panel.classList.toggle('hidden', !enabled);
+  checkbox.disabled = !enabled;
+  if (!enabled) checkbox.checked = false;
+  options.classList.toggle('hidden', !enabled || !checkbox.checked);
+}
+
+async function browseImageFolderNative() {
+  try {
+    showToast(t('browse.opening'), 'info');
+    const res = await apiPost('/browse-folder', {});
+    if (res.success && res.path) {
+      const input = document.getElementById('forensic-image-dir');
+      if (input) input.value = res.path;
+    } else if (!res.cancelled) {
+      showToast(res.error || t('browse.failed'), 'warning');
+    }
+  } catch (e) { showToast(`${t('common.error')}: ${e.message}`, 'error'); }
+}
+
+function updateImageProgressUI(progress) {
+  const progressBar = document.getElementById('progress-bar');
+  const progressMsg = document.getElementById('progress-message');
+  const progressPct = document.getElementById('progress-percent');
+  const total = Number(progress?.total || 0);
+  const current = Number(progress?.current || 0);
+  const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+
+  if (progressBar) progressBar.style.width = `${pct}%`;
+  if (progressPct) progressPct.textContent = `${pct}%`;
+  if (progressMsg) {
+    progressMsg.textContent = total > 0
+      ? t('image.progressWithBytes', { current: formatBytes(current), total: formatBytes(total) })
+      : (progress?.message || t('image.creating'));
+  }
+}
+
+async function waitForForensicImage(jobId) {
+  while (true) {
+    const res = await apiGet('/image/progress');
+    if (!res.success) throw new Error(res.error || t('image.createError'));
+    const progress = res.progress || {};
+    if (jobId && progress.job_id && progress.job_id !== jobId) {
+      await new Promise(resolve => setTimeout(resolve, 350));
+      continue;
+    }
+    updateImageProgressUI(progress);
+    if (progress.status === 'completed') return progress;
+    if (progress.status === 'error') throw new Error(progress.message || t('image.createError'));
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+}
+
+async function createForensicImageForScan(source) {
+  const outputDir = document.getElementById('forensic-image-dir')?.value?.trim();
+  if (!outputDir) throw new Error(t('image.outputRequired'));
+
+  const imagePath = buildForensicImagePath(source, outputDir);
+  const startResponse = await apiPost('/image/create', {
+    source,
+    image_path: imagePath,
+  });
+  if (!startResponse.success) throw new Error(startResponse.error || t('image.createError'));
+
+  showToast(t('image.started'), 'info');
+  const progress = await waitForForensicImage(startResponse.job_id);
+  const badBlocks = progress.bad_blocks || 0;
+  showToast(badBlocks ? t('image.badBlocks', { count: badBlocks }) : t('image.completed'), badBlocks ? 'warning' : 'success');
+  return {
+    imagePath: progress.image_path || startResponse.image_path || imagePath,
+    manifestPath: progress.manifest_path || startResponse.manifest_path || '',
+    sha256: progress.sha256 || '',
+  };
 }
 
 async function startScan() {
@@ -742,22 +858,41 @@ async function startScan() {
   }
   const mode      = document.getElementById('scan-mode')?.value || 'quick';
   const fileTypes = getSelectedFileTypes();
+  const originalTarget = target;
+  const imageFirst = scanSource === 'drive' && isForensicImageFirstEnabled();
 
   try {
-    await resetScanState({ clearServer: true });
+    await resetScanState();
     isScanning = true;
     disableScanControls();
 
     document.getElementById('scan-progress')?.classList.remove('hidden');
+    if (imageFirst) {
+      const progressMsg = document.getElementById('progress-message');
+      const progressPct = document.getElementById('progress-percent');
+      const progressBar = document.getElementById('progress-bar');
+      if (progressMsg) progressMsg.textContent = t('image.creating');
+      if (progressPct) progressPct.textContent = '0%';
+      if (progressBar) progressBar.style.width = '0%';
+      const imageResult = await createForensicImageForScan(originalTarget);
+      target = imageResult.imagePath;
+      const progressMsgAfterImage = document.getElementById('progress-message');
+      const progressPctAfterImage = document.getElementById('progress-percent');
+      const progressBarAfterImage = document.getElementById('progress-bar');
+      if (progressMsgAfterImage) progressMsgAfterImage.textContent = t('scan.waiting');
+      if (progressPctAfterImage) progressPctAfterImage.textContent = '0%';
+      if (progressBarAfterImage) progressBarAfterImage.style.width = '0%';
+    }
 
     const payload = { drive: target, mode, file_types: fileTypes };
-    if (scanSource === 'folder') payload.folder_path = target;
 
     const response = await apiPost('/scan/start', payload);
     if (response.success) {
       state.currentJob = response.job_id || null;
       state.currentScanMeta = {
         drive: target,
+        originalDrive: originalTarget,
+        forensicImageFirst: imageFirst,
         mode: response.effective_mode || mode,
         sourceKind: response.source_kind || scanSource,
         jobId: response.job_id || '',
@@ -1156,7 +1291,7 @@ function displayScanResults() {
         <div class="flex items-center">
           <i class="fas ${getFileIcon(result.extension)} text-gray-400 mr-2 text-lg w-5 text-center"></i>
           <div>
-            <div class="font-medium">${result.extension.toUpperCase() || 'RAW'}</div>
+            <div class="font-medium break-all">${escapeHtml(result.filename || result.extension.toUpperCase() || 'RAW')}</div>
             <div class="text-xs text-gray-500">${translateCategory(result.category || getCategoryByExtension(result.extension))}</div>
           </div>
         </div>
@@ -1265,7 +1400,7 @@ function selectAllFiles() {
 }
 
 function getFilteredResultsWithIndex() {
-  let filtered = state.scanResults.map((result, idx) => ({ ...result, originalIndex: idx }));
+  let filtered = state.scanResults.map(result => ({ ...result, originalIndex: result.index }));
   if (currentSelectionFilter !== 'all') {
     filtered = filtered.filter(result => getCategoryByExtension(result.extension) === currentSelectionFilter);
   }
@@ -1357,10 +1492,12 @@ function updateRecoverButton() {
 async function recoverSelected() {
   if (state.selectedFiles.size === 0) { showToast(t('recovery.selectAtLeastOne'), 'warning'); return; }
   const indices = Array.from(state.selectedFiles);
-  resetRecoveryResultsPolling();
+  const outputDir = document.getElementById("recovery-output-dir").value.trim();
+  if (!outputDir) { showToast(t("recovery.outputRequired"), "warning"); return; }
   try {
-    const response = await apiPost('/recover/start', { indices });
+    const response = await apiPost('/recover/start', { indices, output_dir: outputDir, job_id: state.currentJob });
     if (response.success) {
+      document.getElementById('recovery-errors').classList.add('hidden');
       showToast(response.message, 'success');
       pollRecoveryResults();
     } else throw new Error(response.error);
@@ -1383,7 +1520,16 @@ async function loadRecoveryResults() {
     if (response.success && !response.pending) {
       resetRecoveryResultsPolling();
       const successful = response.results.filter(r => r.success).length;
-      showToast(t('recovery.resultsSuccess', { count: successful }), 'success');
+      document.getElementById('recovered-files').textContent = successful;
+      const failed = response.total - successful;
+      if (failed) {
+        showToast(t('recovery.resultsFailed', { count: failed }), 'error');
+        const details = document.getElementById('recovery-errors');
+        details.textContent = response.results.filter(item => !item.success)
+          .map(item => `0x${item.source_offset.toString(16).toUpperCase()} ? ${item.error_message}`).join('\n');
+        details.classList.remove('hidden');
+      }
+      if (successful) showToast(t('recovery.resultsSuccess', { count: successful }), 'success');
     }
     return response;
   } catch (error) {
@@ -1887,8 +2033,8 @@ async function loadLogs() {
       html += `
         <div class="mb-4 border border-gray-800 rounded-xl overflow-hidden">
           <div class="flex items-center justify-between px-4 py-2.5 bg-gray-800/70 border-b border-gray-700">
-            <span class="text-xs font-mono text-gray-400"><i class="fas fa-file-lines mr-1.5 text-gray-600"></i>${log.filename}</span>
-            <button onclick="deleteLog('${log.filename}')" class="text-xs text-danger/70 hover:text-danger transition flex items-center gap-1">
+            <span class="text-xs font-mono text-gray-400"><i class="fas fa-file-lines mr-1.5 text-gray-600"></i>${escapeHtml(log.filename)}</span>
+            <button type="button" data-delete-log class="text-xs text-danger/70 hover:text-danger transition flex items-center gap-1">
               <i class="fas fa-trash-alt"></i> ${t('logs.delete')}
             </button>
           </div>
@@ -1908,7 +2054,10 @@ async function loadLogs() {
         </div>`;
     });
     content.innerHTML = html;
-  } catch (error) { content.innerHTML = `<p class="text-danger p-4">${t('common.error')}: ${error.message}</p>`; }
+    content.querySelectorAll('[data-delete-log]').forEach((button, index) => {
+      button.addEventListener('click', () => deleteLog(response.logs[index].filename));
+    });
+  } catch (error) { content.textContent = `${t('common.error')}: ${error.message}`; }
 }
 
 async function deleteLog(filename) {
@@ -1969,14 +2118,15 @@ function setScanSource(source) {
     btnDrive?.classList.replace('text-gray-400', 'text-primary');
   }
   renderFolderScanLegend();
+  toggleForensicImageOptions();
 }
 
-async function browseFolderNative() {
+async function browseFolderNative(inputId = 'scan-folder-path') {
   try {
     showToast(t('browse.opening'), 'info');
     const res = await apiPost('/browse-folder', {});
     if (res.success && res.path) {
-      const input = document.getElementById('scan-folder-path');
+      const input = document.getElementById(inputId);
       if (input) input.value = res.path;
       renderFolderScanLegend();
     } else if (!res.cancelled) {
@@ -2005,7 +2155,8 @@ function showToast(message, type = 'info') {
                   warning:'bg-warning/90 border-warning',info:'bg-primary/90 border-primary'};
   const icons = {success:'fa-check-circle',error:'fa-times-circle',warning:'fa-exclamation-triangle',info:'fa-info-circle'};
   toast.className = `${colors[type]} border text-white px-4 py-3 rounded-lg shadow-lg flex items-center slide-in`;
-  toast.innerHTML = `<i class="fas ${icons[type]} mr-3"></i><span>${message}</span>`;
+  toast.innerHTML = `<i class="fas ${icons[type]} mr-3" aria-hidden="true"></i><span></span>`;
+  toast.querySelector('span').textContent = message;
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0'; toast.style.transform = 'translateX(100%)'; toast.style.transition = 'all 0.3s ease';
@@ -2022,12 +2173,18 @@ function disableScanControls() {
   const browseBtn = document.getElementById('browse-folder-btn');
   const sourceDriveBtn = document.getElementById('src-btn-drive');
   const sourceFolderBtn = document.getElementById('src-btn-folder');
+  const imageFirst = document.getElementById('forensic-image-first');
+  const imageDir = document.getElementById('forensic-image-dir');
+  const imageBrowseBtn = document.getElementById('browse-image-folder-btn');
   if (dsel) dsel.disabled = true;
   if (msel) msel.disabled = true;
   if (fsel) fsel.disabled = true;
   if (browseBtn) browseBtn.disabled = true;
   if (sourceDriveBtn) sourceDriveBtn.disabled = true;
   if (sourceFolderBtn) sourceFolderBtn.disabled = true;
+  if (imageFirst) imageFirst.disabled = true;
+  if (imageDir) imageDir.disabled = true;
+  if (imageBrowseBtn) imageBrowseBtn.disabled = true;
 }
 
 function enableScanControls() {
@@ -2039,11 +2196,17 @@ function enableScanControls() {
   const browseBtn = document.getElementById('browse-folder-btn');
   const sourceDriveBtn = document.getElementById('src-btn-drive');
   const sourceFolderBtn = document.getElementById('src-btn-folder');
+  const imageFirst = document.getElementById('forensic-image-first');
+  const imageDir = document.getElementById('forensic-image-dir');
+  const imageBrowseBtn = document.getElementById('browse-image-folder-btn');
   if (dsel) dsel.disabled = false;
   if (msel) msel.disabled = false;
   if (fsel) fsel.disabled = false;
   if (browseBtn) browseBtn.disabled = false;
   if (sourceDriveBtn) sourceDriveBtn.disabled = false;
   if (sourceFolderBtn) sourceFolderBtn.disabled = false;
+  if (imageFirst) imageFirst.disabled = false;
+  if (imageDir) imageDir.disabled = false;
+  if (imageBrowseBtn) imageBrowseBtn.disabled = false;
   setScanSource(document.getElementById('scan-source')?.value || 'drive');
 }

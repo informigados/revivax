@@ -30,6 +30,7 @@ MANIFEST
 venv/
 env/
 .env
+.env.*
 .venv
 env.bak/
 venv.bak/
@@ -40,15 +41,25 @@ logs/
 *.log
 *.sqlite3
 *.db
-!revivax_samples.db
 
 # Local documentation and notes
-docs/
+docs/*
+!docs/assets/
+docs/assets/*
+!docs/assets/deepwiki.svg
+!docs/assets/revivax-en.png
 RevivaX_MVP.md
 
 # Executables and builds
 *.exe
 *.bin
+*.img
+*.dd
+*.raw
+*.vhd
+*.vhdx
+*.vmdk
+*.revivax-image.json
 
 # IDE and Editor configurations
 .vscode/
@@ -57,6 +68,10 @@ RevivaX_MVP.md
 *.swo
 .DS_Store
 .pytest_cache/
+.benchmarks/
+.playwright-cli/
+.playwright-mcp/
+/output/playwright/
 
 # Temporary outputs (Carver and specific temp files)
 tmp/

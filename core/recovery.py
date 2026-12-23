@@ -294,7 +294,9 @@ class RecoveryManager:
                        drive_path: str,
                        mode: ScanMode = ScanMode.QUICK,
                        file_types: Optional[List[str]] = None,
-                       job_id: Optional[str] = None) -> RecoveryJob:
+                       job_id: Optional[str] = None,
+                       *,
+                       prepared: bool = False) -> RecoveryJob:
         """
         Executa apenas a varredura sem extrair arquivos
         
@@ -315,7 +317,8 @@ class RecoveryManager:
                 drive_path=drive_path,
                 mode=job.mode,
                 file_types=file_types,
-                progress_callback=self._progress_wrapper
+                progress_callback=self._progress_wrapper,
+                prepared=prepared,
             )
             scan_context = self.scanner.get_last_scan_context()
             job.mode = ScanMode.DEEP if scan_context.get('effective_mode') == ScanMode.DEEP.value else ScanMode.QUICK
@@ -324,7 +327,10 @@ class RecoveryManager:
             job.stats['scan'] = self.scanner.get_stats()
             job.stats['scan_context'] = scan_context
             
-            self._update_status(RecoveryStatus.COMPLETED, f"Varredura concluída: {len(scan_results)} arquivos encontrados")
+            if self.scanner.was_stopped():
+                self._update_status(RecoveryStatus.CANCELLED, "Varredura cancelada")
+            else:
+                self._update_status(RecoveryStatus.COMPLETED, f"Varredura concluída: {len(scan_results)} arquivos encontrados")
             
             self._save_job_report(job)
             
@@ -365,8 +371,6 @@ class RecoveryManager:
         
         # Gera relatório
         self.carver.generate_report(results)
-        
-        self._update_status(RecoveryStatus.COMPLETED, f"Extração concluída: {len([r for r in results if r.success])} arquivos recuperados")
         
         return results
     

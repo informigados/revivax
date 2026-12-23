@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 from datetime import datetime
+from functools import wraps
 from typing import Dict, List, Optional
 
 from flask import Flask, Response, render_template, jsonify, request, send_from_directory
@@ -26,8 +27,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from core import (
     CarveResult, RecoveryManager, RecoveryStatus, ScanMode,
-    SMARTMonitor, get_extension_category, get_smart_monitor, get_recovery_manager
+    SMARTMonitor, get_extension_category, get_smart_monitor, get_recovery_manager, __version__
 )
+from core.io.imaging import DEFAULT_IMAGE_BLOCK_SIZE, ForensicImager
 from core.runtime_paths import get_logs_dir
 
 # ── Logging ───────────────────────────────────────────────────────────────────
@@ -78,9 +80,9 @@ app = Flask(
 CORS(app, resources={r'/api/*': {'origins': LOCAL_ALLOWED_ORIGINS}})
 
 # Configurações básicas
-app.config['SECRET_KEY']          = os.environ.get('REVIVAX_SECRET', 'revivax-local-secret-key')
+app.config['TRUSTED_HOSTS'] = ['127.0.0.1', 'localhost']
 app.config['MAX_CONTENT_LENGTH']  = 16 * 1024 * 1024  # 16 MB
-app.config['JSON_ENSURE_ASCII']   = False              # Suporte a UTF-8 no JSON
+app.json.ensure_ascii = False
 
 _CSP_POLICY = '; '.join([
     "default-src 'self'",
@@ -100,6 +102,8 @@ smart_monitor:    Optional[SMARTMonitor]    = None
 
 # ── Estado de progresso (protegido por lock) ───────────────────────────────────
 _progress_lock = threading.Lock()
+_operation_lock = threading.Lock()
+_operation_worker: Optional[threading.Thread] = None
 _PROGRESS_EMPTY = {
     'current':     0,
     'total':       0,
@@ -114,6 +118,19 @@ _PROGRESS_EMPTY = {
 }
 scan_progress: dict = {**_PROGRESS_EMPTY}
 
+_IMAGE_PROGRESS_EMPTY = {
+    'current': 0,
+    'total': 0,
+    'message': '',
+    'status': 'idle',
+    'job_id': None,
+    'image_path': None,
+    'manifest_path': None,
+    'sha256': None,
+    'bad_blocks': 0,
+}
+image_progress: dict = {**_IMAGE_PROGRESS_EMPTY}
+
 # ── Cache de dados SMART (evita múltiplos round-trips ao PS) ──────────────────
 _smart_cache_state = {
     'data': None,
@@ -123,6 +140,12 @@ _SMART_CACHE_TTL_SECS: int = 60  # Reutiliza dados por 60 s
 
 API_TRANSLATIONS = {
     'pt-BR': {
+        'common.busy': 'Aguarde a operação atual terminar.',
+        'common.invalid_request': 'Solicitação inválida.',
+        'scan.inactive': 'Nenhuma varredura ativa nesse estado.',
+        'recover.stale_selection': 'A seleção pertence a outra varredura.',
+        'common.source_destination': 'Escolha um destino fora da origem.',
+        'image.incomplete': 'A imagem está incompleta.',
         'common.error_with_message': 'Erro: {message}',
         'common.internal_error': 'Erro interno. Consulte os logs com o código {incident}.',
         'smart.unavailable': 'SMART indisponível. Instale o smartmontools para dados completos.',
@@ -162,8 +185,21 @@ API_TRANSLATIONS = {
         'browse.dialog_title': 'Selecione a pasta para varredura',
         'download.invalid_filename': 'Nome de arquivo inválido.',
         'download.not_found': 'Arquivo não encontrado.',
+        'image.source_missing': 'Origem da imagem não especificada.',
+        'image.path_missing': 'Caminho da imagem não especificado.',
+        'image.invalid_source': 'Origem inválida ou não suportada.',
+        'image.invalid_output': 'Caminho de imagem inválido.',
+        'image.restricted_output': 'Destino da imagem restrito por segurança.',
+        'image.started': 'Criação da imagem forense iniciada.',
+        'image.completed': 'Imagem forense concluída.',
     },
     'en': {
+        'common.busy': 'Wait for the current operation to finish.',
+        'common.invalid_request': 'Invalid request.',
+        'scan.inactive': 'No scan is active in that state.',
+        'recover.stale_selection': 'This selection belongs to a different scan.',
+        'common.source_destination': 'Choose a destination outside the source.',
+        'image.incomplete': 'The image is incomplete.',
         'common.error_with_message': 'Error: {message}',
         'common.internal_error': 'Internal error. Check the logs with code {incident}.',
         'smart.unavailable': 'SMART unavailable. Install smartmontools for full data.',
@@ -203,8 +239,21 @@ API_TRANSLATIONS = {
         'browse.dialog_title': 'Select the folder to scan',
         'download.invalid_filename': 'Invalid file name.',
         'download.not_found': 'File not found.',
+        'image.source_missing': 'Image source not specified.',
+        'image.path_missing': 'Image path not specified.',
+        'image.invalid_source': 'Invalid or unsupported image source.',
+        'image.invalid_output': 'Invalid image path.',
+        'image.restricted_output': 'Image destination restricted for security reasons.',
+        'image.started': 'Forensic image creation started.',
+        'image.completed': 'Forensic image completed.',
     },
     'pt-PT': {
+        'common.busy': 'Aguarde que a operação atual termine.',
+        'common.invalid_request': 'Pedido inválido.',
+        'scan.inactive': 'Nenhuma análise ativa nesse estado.',
+        'recover.stale_selection': 'A seleção pertence a outra análise.',
+        'common.source_destination': 'Escolha um destino fora da origem.',
+        'image.incomplete': 'A imagem está incompleta.',
         'common.error_with_message': 'Erro: {message}',
         'common.internal_error': 'Erro interno. Consulte os registos com o código {incident}.',
         'smart.unavailable': 'SMART indisponível. Instale o smartmontools para dados completos.',
@@ -244,8 +293,21 @@ API_TRANSLATIONS = {
         'browse.dialog_title': 'Selecione a pasta para analisar',
         'download.invalid_filename': 'Nome de ficheiro inválido.',
         'download.not_found': 'Ficheiro não encontrado.',
+        'image.source_missing': 'Origem da imagem não especificada.',
+        'image.path_missing': 'Caminho da imagem não especificado.',
+        'image.invalid_source': 'Origem inválida ou não suportada.',
+        'image.invalid_output': 'Caminho da imagem inválido.',
+        'image.restricted_output': 'Destino da imagem restrito por segurança.',
+        'image.started': 'Criação da imagem forense iniciada.',
+        'image.completed': 'Imagem forense concluída.',
     },
     'es': {
+        'common.busy': 'Espere a que termine la operación actual.',
+        'common.invalid_request': 'Solicitud no válida.',
+        'scan.inactive': 'No hay un análisis activo en ese estado.',
+        'recover.stale_selection': 'La selección pertenece a otro análisis.',
+        'common.source_destination': 'Elija un destino fuera del origen.',
+        'image.incomplete': 'La imagen está incompleta.',
         'common.error_with_message': 'Error: {message}',
         'common.internal_error': 'Error interno. Revise los registros con el código {incident}.',
         'smart.unavailable': 'SMART no disponible. Instale smartmontools para obtener todos los datos.',
@@ -285,6 +347,13 @@ API_TRANSLATIONS = {
         'browse.dialog_title': 'Seleccione la carpeta para escanear',
         'download.invalid_filename': 'Nombre de archivo no válido.',
         'download.not_found': 'Archivo no encontrado.',
+        'image.source_missing': 'Origen de imagen no especificado.',
+        'image.path_missing': 'Ruta de imagen no especificada.',
+        'image.invalid_source': 'Origen de imagen inválido o no compatible.',
+        'image.invalid_output': 'Ruta de imagen no válida.',
+        'image.restricted_output': 'Destino de imagen restringido por seguridad.',
+        'image.started': 'Creación de imagen forense iniciada.',
+        'image.completed': 'Imagen forense completada.',
     },
 }
 
@@ -452,10 +521,40 @@ def _normalize_output_dir_input(raw_path: str) -> Path:
     return resolved
 
 
+def _normalize_image_path_input(raw_path: str) -> Path:
+    candidate = (raw_path or '').strip()
+    if not candidate:
+        raise ValueError("missing image path")
+
+    if os.name == 'nt':
+        normalized = candidate.replace('/', '\\')
+        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized):
+            raise ValueError("image path must be an absolute local path")
+        absolute = os.path.abspath(os.path.expanduser(normalized))
+        normalized_absolute = os.path.normpath(absolute)
+        if normalized_absolute.startswith('\\\\'):
+            raise ValueError("unc path not allowed")
+        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized_absolute):
+            raise ValueError("image path must remain an absolute local path")
+        return _resolve_path_safe(Path(normalized_absolute))
+
+    absolute = os.path.abspath(os.path.expanduser(candidate))
+    normalized_absolute = os.path.normpath(absolute)
+    if not normalized_absolute.startswith('/'):
+        raise ValueError("image path must be an absolute path")
+    return _resolve_path_safe(Path(normalized_absolute))
+
+
 def _reset_progress() -> None:
     global scan_progress
     with _progress_lock:
-        scan_progress = {**_PROGRESS_EMPTY}
+        scan_progress = {**_PROGRESS_EMPTY, 'file_counts': dict(_PROGRESS_EMPTY['file_counts'])}
+
+
+def _reset_image_progress() -> None:
+    global image_progress
+    with _progress_lock:
+        image_progress = {**_IMAGE_PROGRESS_EMPTY}
 
 
 def _extract_progress_metrics(message: str) -> Dict[str, int]:
@@ -478,14 +577,14 @@ def _extract_progress_metrics(message: str) -> Dict[str, int]:
 
 def _path_is_within(path: Path, root: Path) -> bool:
     try:
-        _resolve_path_safe(path).relative_to(_resolve_path_safe(root))
+        path.resolve().relative_to(root.resolve())
         return True
-    except ValueError:
+    except (OSError, RuntimeError, ValueError):
         return False
 
 
 def _is_restricted_output_dir(path: Path) -> bool:
-    resolved = _resolve_path_safe(path)
+    resolved = path.resolve()
 
     if os.name == 'nt':
         if str(resolved).startswith('\\\\'):
@@ -523,6 +622,34 @@ def _is_restricted_output_dir(path: Path) -> bool:
     )
 
 
+def _destination_is_source(source: str, destination: Path, *, raw_volume: bool = False) -> bool:
+    if os.path.isdir(source) and _path_is_within(destination, Path(source)):
+        return True
+    if os.name != 'nt':
+        return False
+
+    target_drive = destination.resolve().drive
+    physical_disk = WINDOWS_RAW_DEVICE_RE.fullmatch(source)
+    if physical_disk:
+        if not WINDOWS_DRIVE_RE.fullmatch(target_drive):
+            return True
+        command = f"(Get-Partition -DriveLetter '{target_drive[0]}' -ErrorAction Stop).DiskNumber"
+        try:
+            output = sp.check_output(
+                ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+                text=True, timeout=15,
+            )
+            disks = {int(line) for line in output.splitlines() if line.strip()}
+        except (OSError, ValueError, sp.SubprocessError):
+            return True
+        return not disks or int(source.rsplit('DRIVE', 1)[1]) in disks
+
+    if raw_volume or WINDOWS_DRIVE_RE.fullmatch(source):
+        source_drive = Path(source).resolve().drive if raw_volume else source[:2]
+        return source_drive.casefold() == target_drive.casefold()
+    return False
+
+
 def progress_callback(current: int, total: int, message: str) -> None:
     """Atualiza estado de progresso de forma thread-safe."""
     global scan_progress
@@ -539,17 +666,39 @@ def progress_callback(current: int, total: int, message: str) -> None:
     logger.debug("Progresso: %d/%d — %s", current, total, message)
 
 
-def status_callback(status: RecoveryStatus, message: str) -> None:
-    """Atualiza status de forma thread-safe."""
+def _start_operation(name, target):
+    global _operation_worker
+    _operation_worker = threading.Thread(target=target, name=f'revivax-{name}', daemon=True)
+    _operation_worker.start()
+
+
+def _operation_active():
+    return _operation_worker is not None and _operation_worker.is_alive()
+
+
+def _serialized_operation(*, require_idle=True):
+    def decorate(endpoint):
+        @wraps(endpoint)
+        def wrapped(*args, **kwargs):
+            with _operation_lock:
+                if require_idle and _operation_active():
+                    return _json_response({'success': False, 'error': _api_t('common.busy')}, 409, no_store=True)
+                return endpoint(*args, **kwargs)
+        return wrapped
+    return decorate
+
+
+def image_progress_callback(current: int, total: int, message: str) -> None:
     with _progress_lock:
-        scan_progress['status'] = status.value
-    logger.info("Status: %s — %s", status.value, message)
+        image_progress['current'] = current
+        image_progress['total'] = total
+        image_progress['message'] = message
 
 
 # ── Rota principal ─────────────────────────────────────────────────────────────
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', version=__version__)
 
 
 # ── API: Drives ────────────────────────────────────────────────────────────────
@@ -635,8 +784,106 @@ def get_smart_device(device: str):
         return _internal_error_response(f"Erro ao obter SMART do dispositivo {device}", exc)
 
 
+# ── API: Imagem forense ───────────────────────────────────────────────────────
+@app.route('/api/image/create', methods=['POST'])
+@_serialized_operation()
+def create_forensic_image():
+    """Cria uma imagem .img read-only da origem informada."""
+    try:
+        data = request.get_json(force=True, silent=True) or {}
+        source = (data.get('source') or data.get('drive') or '').strip()
+        image_path_raw = (data.get('image_path') or '').strip()
+        image_lang = _get_request_lang()
+        image_job_id = datetime.now().strftime("img_%Y%m%d_%H%M%S_%f")
+
+        if not source:
+            return _json_response({'success': False, 'error': _api_t('image.source_missing', lang=image_lang)}, 400, no_store=True)
+        if not image_path_raw:
+            return _json_response({'success': False, 'error': _api_t('image.path_missing', lang=image_lang)}, 400, no_store=True)
+
+        try:
+            source = _normalize_scan_target_input(source)
+        except ValueError:
+            return _json_response({'success': False, 'error': _api_t('image.invalid_source', lang=image_lang)}, 400, no_store=True)
+        if os.path.isdir(source):
+            return _json_response({'success': False, 'error': _api_t('image.invalid_source', lang=image_lang)}, 400, no_store=True)
+
+        try:
+            image_path = _normalize_image_path_input(image_path_raw)
+        except ValueError:
+            return _json_response({'success': False, 'error': _api_t('image.invalid_output', lang=image_lang)}, 400, no_store=True)
+
+        if _is_restricted_output_dir(image_path.parent):
+            return _json_response({'success': False, 'error': _api_t('image.restricted_output', lang=image_lang)}, 403, no_store=True)
+        if _destination_is_source(source, image_path.parent):
+            return _json_response({'success': False, 'error': _api_t('common.source_destination')}, 400, no_store=True)
+
+        try:
+            block_size = int(data.get('block_size') or DEFAULT_IMAGE_BLOCK_SIZE)
+        except (TypeError, ValueError):
+            block_size = DEFAULT_IMAGE_BLOCK_SIZE
+        block_size = max(512, min(block_size, 64 * 1024 * 1024))
+
+        _reset_image_progress()
+        manifest_path = ForensicImager.manifest_path_for(image_path)
+        with _progress_lock:
+            image_progress['status'] = 'imaging'
+            image_progress['message'] = _api_t('image.started', lang=image_lang)
+            image_progress['job_id'] = image_job_id
+            image_progress['image_path'] = str(image_path)
+            image_progress['manifest_path'] = str(manifest_path)
+
+        def _do_image():
+            try:
+                imager = ForensicImager(block_size=block_size)
+                manifest = imager.create_image(
+                    source,
+                    image_path,
+                    progress_callback=image_progress_callback,
+                    resume=bool(data.get('resume', True)),
+                )
+                with _progress_lock:
+                    image_progress['status'] = 'completed' if manifest.completed else 'error'
+                    message = 'image.completed' if manifest.completed else 'image.incomplete'
+                    image_progress['message'] = _api_t(message, lang=image_lang)
+                    image_progress['current'] = manifest.bytes_copied
+                    image_progress['total'] = manifest.bytes_total
+                    image_progress['image_path'] = manifest.image_path
+                    image_progress['manifest_path'] = manifest.manifest_path
+                    image_progress['sha256'] = manifest.sha256
+                    image_progress['bad_blocks'] = len(manifest.bad_blocks)
+                logger.info("Imagem forense concluída: %s", manifest.image_path)
+            except Exception as exc:
+                logger.error("Erro ao criar imagem forense: %s", exc)
+                with _progress_lock:
+                    image_progress['status'] = 'error'
+                    image_progress['message'] = _api_t('common.error_with_message', lang=image_lang, message=exc)
+
+        _start_operation('imaging', _do_image)
+        return _json_response({
+            'success': True,
+            'message': _api_t('image.started', lang=image_lang),
+            'job_id': image_job_id,
+            'image_path': str(image_path),
+            'manifest_path': str(manifest_path),
+            'block_size': block_size,
+        }, no_store=True)
+
+    except Exception as exc:
+        return _internal_error_response("Erro ao iniciar imagem forense", exc, no_store=True)
+
+
+@app.route('/api/image/progress')
+def get_image_progress():
+    """Retorna progresso da criação de imagem forense."""
+    with _progress_lock:
+        snapshot = dict(image_progress)
+    return _json_response({'success': True, 'progress': snapshot}, no_store=True)
+
+
 # ── API: Varredura ─────────────────────────────────────────────────────────────
 @app.route('/api/scan/start', methods=['POST'])
+@_serialized_operation()
 def start_scan():
     """Inicia varredura de disco em uma thread dedicada."""
     try:
@@ -651,13 +898,16 @@ def start_scan():
             return _json_response({'success': False, 'error': _api_t('scan.drive_missing', lang=scan_lang)}, 400, no_store=True)
         try:
             drive_path = _normalize_scan_target_input(drive_path)
-        except ValueError:
+            scan_mode = ScanMode(requested_mode)
+        except (TypeError, ValueError):
             return _json_response({'success': False, 'error': _api_t('scan.invalid_target', lang=scan_lang)}, 400, no_store=True)
+        if file_types is not None and (not isinstance(file_types, list) or not all(isinstance(item, str) for item in file_types)):
+            return _json_response({'success': False, 'error': _api_t('common.invalid_request')}, 400, no_store=True)
 
         if not recovery_manager:
             return _json_response({'success': False, 'error': _api_t('scan.system_unavailable', lang=scan_lang)}, 503, no_store=True)
 
-        # Reseta progresso
+        scan_context = recovery_manager.get_scan_target_context(drive_path, scan_mode)
         _reset_progress()
         with _progress_lock:
             scan_progress['status']  = 'scanning'
@@ -670,14 +920,18 @@ def start_scan():
         # para auditoria e só é removido num reset explícito do usuário.
         recovery_manager.reset_current_job(clear_persisted_state=False)
 
-        recovery_manager.set_callbacks(progress_callback, status_callback)
+        recovery_manager.scanner.prepare_scan()
+        recovery_manager.set_callbacks(progress_callback)
 
         def _do_scan():
             try:
-                scan_mode = ScanMode.QUICK if requested_mode == 'quick' else ScanMode.DEEP
-                job = recovery_manager.start_scan_only(drive_path, scan_mode, file_types, job_id=scan_job_id)
+                job = recovery_manager.start_scan_only(drive_path, scan_mode, file_types, job_id=scan_job_id, prepared=True)
                 n   = len(job.scan_results)
-                with _progress_lock:
+                with _operation_lock, _progress_lock:
+                    if recovery_manager.scanner.was_stopped():
+                        scan_progress['status'] = 'stopped'
+                        scan_progress['message'] = _api_t('scan.stopped_by_user', lang=scan_lang)
+                        return
                     completed_units = scan_progress['total']
                     if completed_units <= 0:
                         completed_units = scan_progress['current']
@@ -693,13 +947,7 @@ def start_scan():
                     scan_progress['status']  = 'error'
                     scan_progress['message'] = _api_t('common.error_with_message', lang=scan_lang, message=exc)
 
-        t = threading.Thread(target=_do_scan, name='revivax-scan', daemon=True)
-        t.start()
-
-        scan_context = recovery_manager.get_scan_target_context(
-            drive_path,
-            ScanMode.QUICK if requested_mode == 'quick' else ScanMode.DEEP,
-        )
+        _start_operation('scan', _do_scan)
         return _json_response({
             'success': True,
             'message': _api_t('scan.started', lang=scan_lang),
@@ -726,13 +974,11 @@ def get_scan_progress():
 
 
 @app.route('/api/scan/reset', methods=['POST'])
+@_serialized_operation()
 def reset_scan():
     """Limpa o estado da última varredura para iniciar um novo ciclo limpo."""
     try:
         if recovery_manager:
-            job = recovery_manager.get_current_job()
-            if job and job.status in (RecoveryStatus.SCANNING, RecoveryStatus.PAUSED, RecoveryStatus.CARVING):
-                recovery_manager.stop()
             recovery_manager.reset_current_job(clear_persisted_state=True)
         _reset_progress()
         return _json_response({'success': True}, no_store=True)
@@ -751,14 +997,14 @@ def get_scan_progress_stream():
                 snapshot = {**scan_progress, 'file_counts': dict(scan_progress.get('file_counts', {}))}
 
             snapshot_job_id = snapshot.get('job_id')
-            if expected_job_id and snapshot_job_id and snapshot_job_id != expected_job_id:
+            if expected_job_id and snapshot_job_id != expected_job_id:
                 break
             
             data = json.dumps({'success': True, 'progress': snapshot})
             yield f"data: {data}\n\n"
             
             # Interrompe o stream quando finalizado
-            if snapshot.get('status') in ('completed', 'error', 'stopped', 'paused'):
+            if snapshot.get('status') in ('idle', 'completed', 'error', 'stopped', 'paused'):
                 break
             
             # Rate limit de 500ms por frame para SSE
@@ -792,11 +1038,13 @@ def get_scan_results():
             }, no_store=True)
 
         if not job or not job.scan_results:
-            return _json_response({'success': True, 'results': [], 'total': 0, 'job_id': expected_job_id or None}, no_store=True)
+            return _json_response({'success': True, 'results': [], 'total': 0, 'job_id': job.id if job else None}, no_store=True)
 
         results = []
-        for r in job.scan_results:
+        for index, r in enumerate(job.scan_results):
             results.append({
+                'index':             index,
+                'filename':          (r.metadata or {}).get('filename') or re.split(r'[\\/]', (r.metadata or {}).get('original_path') or '')[-1],
                 'offset':            r.offset,
                 'size':              r.size,
                 'size_formatted':    _fmt_bytes(r.size),
@@ -831,12 +1079,14 @@ def get_scan_results():
 
 
 @app.route('/api/scan/stop', methods=['POST'])
+@_serialized_operation(require_idle=False)
 def stop_scan():
     """Interrompe a varredura em andamento."""
     try:
-        if recovery_manager:
-            recovery_manager.stop()
         with _progress_lock:
+            if not recovery_manager or scan_progress['status'] not in ('scanning', 'paused'):
+                return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409)
+            recovery_manager.scanner.stop()
             scan_progress['status']  = 'stopped'
             scan_progress['message'] = _api_t('scan.stopped_by_user')
         return jsonify({'success': True, 'message': _api_t('scan.stopped')})
@@ -845,12 +1095,14 @@ def stop_scan():
 
 
 @app.route('/api/scan/pause', methods=['POST'])
+@_serialized_operation(require_idle=False)
 def pause_scan():
     """Pausa a varredura em andamento."""
     try:
-        if recovery_manager:
-            recovery_manager.pause()
         with _progress_lock:
+            if not recovery_manager or scan_progress['status'] != 'scanning':
+                return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409)
+            recovery_manager.scanner.pause()
             scan_progress['status'] = 'paused'
         return jsonify({'success': True, 'message': _api_t('scan.paused')})
     except Exception as exc:
@@ -858,12 +1110,14 @@ def pause_scan():
 
 
 @app.route('/api/scan/resume', methods=['POST'])
+@_serialized_operation(require_idle=False)
 def resume_scan():
     """Retoma a varredura pausada."""
     try:
-        if recovery_manager:
-            recovery_manager.resume()
         with _progress_lock:
+            if not recovery_manager or scan_progress['status'] != 'paused':
+                return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409)
+            recovery_manager.scanner.resume()
             scan_progress['status'] = 'scanning'
         return jsonify({'success': True, 'message': _api_t('scan.resumed')})
     except Exception as exc:
@@ -872,11 +1126,12 @@ def resume_scan():
 
 # ── API: Recuperação ───────────────────────────────────────────────────────────
 @app.route('/api/recover/start', methods=['POST'])
+@_serialized_operation()
 def start_recovery():
     """Inicia recuperação dos arquivos selecionados."""
     try:
         data       = request.get_json(force=True, silent=True) or {}
-        indices    = data.get('indices', [])
+        indices    = data.get('indices')
         output_dir = data.get('output_dir')
         recover_lang = _get_request_lang()
 
@@ -884,17 +1139,15 @@ def start_recovery():
         if not job or not job.scan_results:
             return jsonify({'success': False, 'error': _api_t('recover.no_scan_results', lang=recover_lang)}), 400
 
-        # Valida índices
-        valid_indices = [i for i in indices if isinstance(i, int) and 0 <= i < len(job.scan_results)]
-        selected = [job.scan_results[i] for i in valid_indices] if valid_indices \
-                   else [r for r in job.scan_results if r.confidence >= 0.5]
-
-        if not selected:
+        if data.get('job_id', job.id) != job.id:
+            return _json_response({'success': False, 'error': _api_t('recover.stale_selection')}, 409)
+        if not isinstance(indices, list) or not indices or any(
+            type(i) is not int or not 0 <= i < len(job.scan_results) for i in indices
+        ):
             return jsonify({'success': False, 'error': _api_t('recover.no_selection', lang=recover_lang)}), 400
-
-        job.carve_results = []
-        job.status = RecoveryStatus.CARVING
-        job.updated_at = datetime.now()
+        selected = [job.scan_results[i] for i in dict.fromkeys(indices)]
+        previous_output = recovery_manager.carver.output_dir
+        out = previous_output
 
         if output_dir:
             try:
@@ -906,12 +1159,17 @@ def start_recovery():
                 error_key = 'recover.protected_output_dir' if os.name == 'nt' else 'recover.restricted_output_dir'
                 return jsonify({'success': False, 'error': _api_t(error_key, lang=recover_lang)}), 403
 
-            # O FileCarver centraliza a preparação efetiva do diretório de saída.
-            # Evitamos repetir sondagens de filesystem aqui para reduzir superfície
-            # de path handling na camada HTTP.
-            recovery_manager.carver.output_dir = out
+        raw_volume = (job.stats or {}).get('scan_context', {}).get('strategy') == 'ntfs_mft'
+        if _destination_is_source(job.drive_path, out, raw_volume=raw_volume):
+            return _json_response({'success': False, 'error': _api_t('common.source_destination')}, 400)
+
+        recovery_manager.set_callbacks(None)
+        job.carve_results = []
+        job.status = RecoveryStatus.CARVING
+        job.updated_at = datetime.now()
 
         def _do_recovery():
+            recovery_manager.carver.output_dir = out
             try:
                 results = recovery_manager.carve_selected(job.drive_path, selected)
                 job.carve_results = results
@@ -932,8 +1190,12 @@ def start_recovery():
                         error_message=_api_t('recover.internal_failure', lang=recover_lang, message=exc)
                     ) for s in selected
                 ]
+            finally:
+                recovery_manager.carver.output_dir = previous_output
+                job.status = RecoveryStatus.COMPLETED if any(r.success for r in job.carve_results) else RecoveryStatus.ERROR
+                job.updated_at = datetime.now()
 
-        threading.Thread(target=_do_recovery, name='revivax-recovery', daemon=True).start()
+        _start_operation('recovery', _do_recovery)
         return jsonify({'success': True, 'message': _api_t('recover.started', lang=recover_lang, count=len(selected))})
 
     except Exception as exc:
@@ -1123,24 +1385,17 @@ def browse_folder():
 
         browse_title = _api_t('browse.dialog_title')
         
-        # Script usa tkinter que é mais robusto e não dá timeout no Waitress como o Forms via PS
-        tk_script = (
-            "import os, tkinter as tk, tkinter.filedialog as fd; "
-            "r = tk.Tk(); "
-            "r.attributes('-topmost', 1); "
-            "r.withdraw(); "
-            "title = os.environ.get('REVIVAX_BROWSE_TITLE', 'Select the folder to scan'); "
-            "path = fd.askdirectory(title=title); "
-            "r.update(); "
-            "r.destroy(); "
-            "print(path if path else '')"
-        )
-        
         child_env = os.environ.copy()
         child_env['REVIVAX_BROWSE_TITLE'] = browse_title
+        child_env['PYTHONIOENCODING'] = 'utf-8'
+        command = [sys.executable]
+        if getattr(sys, 'frozen', False):
+            child_env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+        else:
+            command.append(str(Path(__file__).resolve().parents[1] / 'main.py'))
         out = sp.check_output(
-            [sys.executable, '-c', tk_script],
-            text=True,
+            [*command, '--choose-folder'],
+            encoding='utf-8',
             timeout=120,
             env=child_env,
         ).strip()
@@ -1151,6 +1406,20 @@ def browse_folder():
             return jsonify({'success': False, 'cancelled': True})
     except Exception as exc:
         return _internal_error_response("Erro ao abrir seletor de pasta", exc)
+
+
+def choose_folder():
+    import tkinter as tk
+    from tkinter.filedialog import askdirectory
+
+    root = tk.Tk()
+    try:
+        root.withdraw()
+        root.attributes('-topmost', True)
+        title = os.environ.get('REVIVAX_BROWSE_TITLE', 'Select a folder')
+        return askdirectory(parent=root, title=title)
+    finally:
+        root.destroy()
 
 
 @app.route('/api/download/<filename>')
@@ -1198,6 +1467,12 @@ def _apply_security_headers(response):
 def _ensure_managers():
     """Garante que os gerenciadores estejam inicializados antes da primeira requisição."""
     global recovery_manager, smart_monitor
+    if request.method == 'POST' and request.path.startswith('/api/'):
+        origin = request.headers.get('Origin')
+        if origin and origin not in LOCAL_ALLOWED_ORIGINS and origin != request.host_url.rstrip('/'):
+            return _json_response({'success': False, 'error': _api_t('common.invalid_request')}, 403)
+        if request.get_data() and (not request.is_json or not isinstance(request.get_json(silent=True), dict)):
+            return _json_response({'success': False, 'error': _api_t('common.invalid_request')}, 400)
     if recovery_manager is None:
         init_managers()
 

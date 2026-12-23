@@ -3,34 +3,16 @@
 ::  RevivaX — Launcher com Elevação Automática de Privilégios
 ::  Solicita privilégios de Administrador via UAC se necessário
 :: ============================================================
-setlocal EnableDelayedExpansion
+setlocal DisableDelayedExpansion
+set "REVIVAX_LAUNCHER=%~f0"
 
-:: Define o diretório raiz do projeto como o diretório deste script
-set "REVIVAX_DIR=%~dp0"
-set "REVIVAX_DIR=%REVIVAX_DIR:~0,-1%"
+powershell.exe -NoProfile -NonInteractive -Command "if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 0 }; exit 1"
+if not errorlevel 1 goto :LAUNCH
+if /I "%~1"=="--elevated" exit /b 1
 
-:: ── Verifica se já está rodando como Administrador ─────────────────────────
-net session >nul 2>&1
-if %errorlevel% == 0 (
-    goto :LAUNCH
-)
-
-:: ── Não é admin: solicita elevação via PowerShell UAC ─────────────────────
-echo.
-echo  [RevivaX] Elevando privilegios de Administrador...
-echo  Uma janela de confirmacao UAC sera exibida.
-echo.
-
-:: Cria VBScript temporário para reabrir com elevação
-set "VBS_TMP=%TEMP%\revivax_elevate.vbs"
-(
-    echo Set objShell = CreateObject("Shell.Application"^)
-    echo objShell.ShellExecute "cmd.exe", "/c """"%~f0"""" :elevated", "", "runas", 1
-) > "%VBS_TMP%"
-
-cscript //nologo "%VBS_TMP%"
-del /f /q "%VBS_TMP%" 2>nul
-exit /b 0
+echo  [RevivaX] Solicitando privilegios de Administrador...
+powershell.exe -NoProfile -NonInteractive -Command "try { Start-Process -FilePath $env:ComSpec -ArgumentList ('/d /c ' + [char]34 + [char]34 + $env:REVIVAX_LAUNCHER + [char]34 + ' --elevated' + [char]34) -Verb RunAs -ErrorAction Stop } catch { exit 1 }"
+exit /b %errorlevel%
 
 :LAUNCH
 :: ── Rodando como Administrador ─────────────────────────────────────────────
@@ -43,12 +25,12 @@ echo  ╚═══════════════════════�
 echo.
 
 :: Muda para o diretório do projeto
-cd /d "%REVIVAX_DIR%"
+pushd "%~dp0" || exit /b 1
 
 :: ── Verifica Python ─────────────────────────────────────────────────────────
-python --version >nul 2>&1
+python -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1
 if %errorlevel% neq 0 (
-    echo  [ERRO] Python nao encontrado no PATH.
+    echo  [ERRO] Python 3.10 ou superior nao encontrado no PATH.
     echo.
     echo  Instale o Python 3.10 ou superior em:
     echo    https://www.python.org/downloads/
@@ -61,21 +43,11 @@ if %errorlevel% neq 0 (
 
 :: ── Verifica dependências ────────────────────────────────────────────────────
 echo  Verificando dependencias...
-python -c "import flask, flask_cors, psutil, waitress" >nul 2>&1
-if %errorlevel% neq 0 (
-    echo  [INFO] Dependencias ausentes. Instalando...
-    echo.
-    pip install "Flask>=2.3.3" "flask-cors>=4.0.0" "Werkzeug>=2.3.7" "waitress>=3.0.0" "psutil>=5.9.5"
-    if %errorlevel% neq 0 (
-        echo.
-        echo  [ERRO] Falha ao instalar dependencias.
-        echo  Verifique sua conexao com a internet e tente novamente.
-        pause
-        exit /b 1
-    )
-    echo.
-    echo  [OK] Dependencias instaladas com sucesso.
-    echo.
+python -m pip install --disable-pip-version-check -r requirements.txt
+if errorlevel 1 (
+    echo  [ERRO] Falha ao preparar as dependencias.
+    pause
+    exit /b 1
 )
 
 :: ── Inicia servidor ──────────────────────────────────────────────────────────
@@ -86,9 +58,10 @@ echo  Para encerrar, feche esta janela ou pressione Ctrl+C.
 echo.
 
 python main.py
+set "REVIVAX_EXIT_CODE=%errorlevel%"
 
 :: ── Pausa ao sair ────────────────────────────────────────────────────────────
 echo.
 echo  RevivaX encerrado.
 pause
-exit /b 0
+exit /b %REVIVAX_EXIT_CODE%

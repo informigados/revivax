@@ -1,15 +1,30 @@
 import base64
 import hashlib
 import importlib
+import io
+import json
 import os
+import sqlite3
 import struct
+import threading
 import time
+import zipfile
+import zlib
 from pathlib import Path
+
+import pytest
 
 import core.smartctl_setup as smartctl_setup
 from core.carver import FileCarver
+from core.formats import JPEGParser, MP3Parser, MP4MOVParser, PDFParser, PNGParser, SQLiteParser, WAVParser, ZIPOpenXMLParser
+from core.exfat import parse_boot_sector as parse_exfat_boot_sector
+from core.fat32 import parse_boot_sector as parse_fat32_boot_sector
+from core.io import BytesMediaReader
+from core.io.imaging import ForensicImager
+from core.ntfs import parse_boot_sector, parse_file_record, parse_usn_journal
 import core.recovery as recovery_module
 from core.scanner import DiskScanner, FILE_SIGNATURES, ScanMode, ScanResult
+from core.signatures import SignatureCatalog
 
 webapp = importlib.import_module("web.app")
 
@@ -19,6 +34,84 @@ PNG_DATA = base64.b64decode(
 JPG_DATA = base64.b64decode(
     "/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBxAQEBUQEBAVFRUVFRUVFRUVFRUVFRUVFRUWFhUVFRUYHSggGBolHRUVITEhJSkrLi4uFx8zODMsNygtLisBCgoKDg0OGhAQGi0fHyUtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLf/AABEIAAEAAgMBIgACEQEDEQH/xAAXAAADAQAAAAAAAAAAAAAAAAAAAQID/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEAMQAAAB6A//xAAZEAEAAwEBAAAAAAAAAAAAAAABAAIRITH/2gAIAQEAAT8AqLk0Y//EABQRAQAAAAAAAAAAAAAAAAAAABD/2gAIAQIBAT8Af//EABQRAQAAAAAAAAAAAAAAAAAAABD/2gAIAQMBAT8Af//Z"
 )
+
+
+def _png_chunk(chunk_type, payload=b""):
+    return (
+        struct.pack(">I", len(payload))
+        + chunk_type
+        + payload
+        + struct.pack(">I", zlib.crc32(chunk_type + payload) & 0xFFFFFFFF)
+    )
+
+
+VALID_PNG_DATA = (
+    b"\x89PNG\r\n\x1a\n"
+    + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+    + _png_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00"))
+    + _png_chunk(b"IEND")
+)
+
+
+PDF_DATA = (
+    b"%PDF-1.4\n"
+    b"1 0 obj\n<< /Type /Catalog >>\nendobj\n"
+    b"xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \n"
+    b"trailer\n<< /Root 1 0 R /Size 2 >>\n"
+    b"startxref\n45\n%%EOF"
+)
+
+
+def _build_zip_data():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr("[Content_Types].xml", "<Types></Types>")
+        zf.writestr("word/document.xml", "<w:document/>")
+    return buffer.getvalue()
+
+
+ZIP_DATA = _build_zip_data()
+
+
+def _mp4_box(box_type, payload=b""):
+    return struct.pack(">I4s", len(payload) + 8, box_type) + payload
+
+
+MP4_DATA = (
+    _mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isommp42")
+    + _mp4_box(b"moov", b"\x00" * 16)
+    + _mp4_box(b"mdat", b"\x00\x01\x02\x03")
+)
+
+
+MP4_MISSING_MOOV_DATA = (
+    _mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isommp42")
+    + _mp4_box(b"mdat", b"\x00\x01\x02\x03")
+)
+
+
+WAV_DATA = (
+    b"RIFF"
+    + struct.pack("<I", 36 + 4)
+    + b"WAVE"
+    + b"fmt "
+    + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 16000, 2, 16)
+    + b"data"
+    + struct.pack("<I", 4)
+    + b"\x00\x00\x00\x00"
+)
+
+
+MP3_FRAME = b"\xff\xfb\x90\x64" + (b"\x00" * 413)
+MP3_DATA = b"ID3\x04\x00\x00\x00\x00\x00\x00" + MP3_FRAME + MP3_FRAME
+
+
+def _build_sqlite_database(path):
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE messages(id INTEGER PRIMARY KEY, body TEXT)")
+        conn.execute("INSERT INTO messages(body) VALUES (?)", ("revivax",))
+        conn.commit()
+    return path.read_bytes()
 
 
 def _encode_runlist(runs):
@@ -40,38 +133,112 @@ def _encode_runlist(runs):
     return bytes(payload)
 
 
-def _build_resident_attr(attr_type, value):
+def _build_cluster_bitmap(allocated_lcns, size=32):
+    bitmap = bytearray(size)
+    for lcn in allocated_lcns:
+        if lcn < 0:
+            continue
+        byte_index = int(lcn) // 8
+        bit_index = int(lcn) % 8
+        if byte_index < len(bitmap):
+            bitmap[byte_index] |= 1 << bit_index
+    return bytes(bitmap)
+
+
+def _align8(value):
+    return value + ((8 - (value % 8)) % 8)
+
+
+def _build_resident_attr(attr_type, value, name="", attr_flags=0):
     value = bytes(value)
-    total_length = 24 + len(value)
-    if total_length % 8:
-        total_length += 8 - (total_length % 8)
+    name_raw = name.encode("utf-16le")
+    value_offset = _align8(24 + len(name_raw))
+    total_length = _align8(value_offset + len(value))
     attr = bytearray(total_length)
     struct.pack_into("<I", attr, 0, attr_type)
     struct.pack_into("<I", attr, 4, total_length)
     attr[8] = 0
+    attr[9] = len(name)
+    struct.pack_into("<H", attr, 10, 24 if name else 0)
+    struct.pack_into("<H", attr, 12, attr_flags)
     struct.pack_into("<I", attr, 16, len(value))
-    struct.pack_into("<H", attr, 20, 24)
-    attr[24:24 + len(value)] = value
+    struct.pack_into("<H", attr, 20, value_offset)
+    attr[24:24 + len(name_raw)] = name_raw
+    attr[value_offset:value_offset + len(value)] = value
     return bytes(attr)
 
 
-def _build_nonresident_data_attr(runlist, real_size):
-    total_length = 0x40 + len(runlist)
-    if total_length % 8:
-        total_length += 8 - (total_length % 8)
+def _build_nonresident_data_attr(runlist, real_size, name="", attr_flags=0):
+    name_raw = name.encode("utf-16le")
+    run_offset = _align8(0x40 + len(name_raw))
+    total_length = _align8(run_offset + len(runlist))
     attr = bytearray(total_length)
     struct.pack_into("<I", attr, 0, 0x80)
     struct.pack_into("<I", attr, 4, total_length)
     attr[8] = 1
+    attr[9] = len(name)
+    struct.pack_into("<H", attr, 10, 0x40 if name else 0)
+    struct.pack_into("<H", attr, 12, attr_flags)
     struct.pack_into("<Q", attr, 16, 0)
     struct.pack_into("<Q", attr, 24, 0)
-    struct.pack_into("<H", attr, 32, 0x40)
+    struct.pack_into("<H", attr, 32, run_offset)
     allocated_size = len(runlist) * 0 + real_size
     struct.pack_into("<Q", attr, 40, allocated_size)
     struct.pack_into("<Q", attr, 48, real_size)
     struct.pack_into("<Q", attr, 56, real_size)
-    attr[0x40:0x40 + len(runlist)] = runlist
+    attr[0x40:0x40 + len(name_raw)] = name_raw
+    attr[run_offset:run_offset + len(runlist)] = runlist
     return bytes(attr)
+
+
+def _build_standard_information_attr(file_attributes=0x20):
+    value = bytearray(72)
+    filetime = 132537600000000000
+    for offset in (0, 8, 16, 24):
+        struct.pack_into("<Q", value, offset, filetime)
+    struct.pack_into("<I", value, 32, file_attributes)
+    return _build_resident_attr(0x10, value)
+
+
+def _build_attribute_list_attr(entries):
+    value = bytearray()
+    for entry in entries:
+        name = entry.get("name", "")
+        name_raw = name.encode("utf-16le")
+        name_offset = 26 if name else 0
+        entry_length = _align8(26 + len(name_raw))
+        payload = bytearray(entry_length)
+        struct.pack_into("<I", payload, 0, int(entry["attr_type"]))
+        struct.pack_into("<H", payload, 4, entry_length)
+        payload[6] = len(name)
+        payload[7] = name_offset
+        struct.pack_into("<Q", payload, 8, int(entry.get("lowest_vcn", 0)))
+        struct.pack_into("<Q", payload, 16, int(entry["record_reference"]))
+        struct.pack_into("<H", payload, 24, int(entry.get("attribute_id", 0)))
+        if name_raw:
+            payload[name_offset:name_offset + len(name_raw)] = name_raw
+        value.extend(payload)
+    return _build_resident_attr(0x20, value)
+
+
+def _build_usn_v2_record(file_reference, parent_reference, name, reason, usn=1):
+    name_raw = name.encode("utf-16le")
+    name_offset = 60
+    record_length = _align8(name_offset + len(name_raw))
+    record = bytearray(record_length)
+    struct.pack_into("<I", record, 0, record_length)
+    struct.pack_into("<H", record, 4, 2)
+    struct.pack_into("<H", record, 6, 0)
+    struct.pack_into("<Q", record, 8, int(file_reference))
+    struct.pack_into("<Q", record, 16, int(parent_reference))
+    struct.pack_into("<q", record, 24, int(usn))
+    struct.pack_into("<Q", record, 32, 132537600000000000)
+    struct.pack_into("<I", record, 40, int(reason))
+    struct.pack_into("<I", record, 52, 0x20)
+    struct.pack_into("<H", record, 56, len(name_raw))
+    struct.pack_into("<H", record, 58, name_offset)
+    record[name_offset:name_offset + len(name_raw)] = name_raw
+    return bytes(record)
 
 
 def _build_filename_attr(name, parent_reference, is_dir, real_size):
@@ -87,7 +254,21 @@ def _build_filename_attr(name, parent_reference, is_dir, real_size):
     return _build_resident_attr(0x30, value)
 
 
-def _build_mft_record(record_number, name, parent_reference, *, is_dir=False, in_use=True, resident_data=None, data_runs=None, real_size=0):
+def _build_mft_record(
+    record_number,
+    name,
+    parent_reference,
+    *,
+    is_dir=False,
+    in_use=True,
+    resident_data=None,
+    data_runs=None,
+    data_streams=None,
+    real_size=0,
+    include_standard_info=False,
+    attribute_list_entries=None,
+    include_filename=True,
+):
     record = bytearray(1024)
     record[:4] = b"FILE"
     struct.pack_into("<H", record, 4, 0x30)
@@ -97,8 +278,22 @@ def _build_mft_record(record_number, name, parent_reference, *, is_dir=False, in
     struct.pack_into("<H", record, 22, flags)
     struct.pack_into("<I", record, 44, record_number)
     attrs = bytearray()
-    attrs.extend(_build_filename_attr(name, parent_reference, is_dir, real_size))
-    if resident_data is not None:
+    if include_standard_info:
+        attrs.extend(_build_standard_information_attr())
+    if attribute_list_entries:
+        attrs.extend(_build_attribute_list_attr(attribute_list_entries))
+    if include_filename:
+        attrs.extend(_build_filename_attr(name, parent_reference, is_dir, real_size))
+    if data_streams is not None:
+        for stream in data_streams:
+            stream_name = stream.get("name", "")
+            stream_flags = int(stream.get("attr_flags", 0))
+            if "resident_data" in stream:
+                attrs.extend(_build_resident_attr(0x80, stream["resident_data"], name=stream_name, attr_flags=stream_flags))
+            else:
+                encoded = _encode_runlist(stream["data_runs"])
+                attrs.extend(_build_nonresident_data_attr(encoded, stream["real_size"], name=stream_name, attr_flags=stream_flags))
+    elif resident_data is not None:
         attrs.extend(_build_resident_attr(0x80, resident_data))
     elif data_runs is not None:
         attrs.extend(_build_nonresident_data_attr(_encode_runlist(data_runs), real_size))
@@ -115,7 +310,7 @@ def _build_mft_record(record_number, name, parent_reference, *, is_dir=False, in
     return bytes(record)
 
 
-def _build_ntfs_image(image_path, mount_cluster_runs=None, resident_data=None):
+def _build_ntfs_image(image_path, mount_cluster_runs=None, resident_data=None, bitmap_data=None):
     image_size = 64 * 1024
     image = bytearray(image_size)
     image[3:11] = b"NTFS    "
@@ -127,6 +322,16 @@ def _build_ntfs_image(image_path, mount_cluster_runs=None, resident_data=None):
 
     mft_offset = 512
     image[mft_offset + (5 * 1024):mft_offset + (6 * 1024)] = _build_mft_record(5, "", 5, is_dir=True, in_use=True)
+    if bitmap_data is not None:
+        image[mft_offset + (6 * 1024):mft_offset + (7 * 1024)] = _build_mft_record(
+            6,
+            "$Bitmap",
+            5,
+            is_dir=False,
+            in_use=True,
+            resident_data=bitmap_data,
+            real_size=len(bitmap_data),
+        )
     image[mft_offset + (10 * 1024):mft_offset + (11 * 1024)] = _build_mft_record(10, "Target", 5, is_dir=True, in_use=True)
     image[mft_offset + (11 * 1024):mft_offset + (12 * 1024)] = _build_mft_record(
         11,
@@ -139,6 +344,142 @@ def _build_ntfs_image(image_path, mount_cluster_runs=None, resident_data=None):
         real_size=len(resident_data) if resident_data is not None else len(PNG_DATA),
     )
     image_path.write_bytes(image)
+
+
+def _build_fat32_deleted_png_image(image_path):
+    bytes_per_sector = 512
+    sectors_per_cluster = 1
+    reserved_sectors = 1
+    fat_count = 1
+    sectors_per_fat = 1
+    root_cluster = 2
+    deleted_cluster = 3
+    total_sectors = 16
+    cluster_size = bytes_per_sector * sectors_per_cluster
+    data_offset = (reserved_sectors + (fat_count * sectors_per_fat)) * bytes_per_sector
+
+    image = bytearray(total_sectors * bytes_per_sector)
+    image[0:3] = b"\xeb\x58\x90"
+    image[3:11] = b"REVIVAX "
+    struct.pack_into("<H", image, 11, bytes_per_sector)
+    image[13] = sectors_per_cluster
+    struct.pack_into("<H", image, 14, reserved_sectors)
+    image[16] = fat_count
+    struct.pack_into("<H", image, 17, 0)
+    struct.pack_into("<H", image, 19, 0)
+    image[21] = 0xF8
+    struct.pack_into("<H", image, 22, 0)
+    struct.pack_into("<I", image, 32, total_sectors)
+    struct.pack_into("<I", image, 36, sectors_per_fat)
+    struct.pack_into("<I", image, 44, root_cluster)
+    struct.pack_into("<H", image, 48, 1)
+    image[82:90] = b"FAT32   "
+    image[510:512] = b"\x55\xaa"
+
+    fat_offset = reserved_sectors * bytes_per_sector
+    struct.pack_into("<I", image, fat_offset + 0, 0x0FFFFFF8)
+    struct.pack_into("<I", image, fat_offset + 4, 0x0FFFFFFF)
+    struct.pack_into("<I", image, fat_offset + (root_cluster * 4), 0x0FFFFFFF)
+    struct.pack_into("<I", image, fat_offset + (deleted_cluster * 4), 0x00000000)
+
+    root_offset = data_offset + ((root_cluster - 2) * cluster_size)
+    entry = bytearray(32)
+    entry[0] = 0xE5
+    entry[1:8] = b"ELETED "
+    entry[8:11] = b"PNG"
+    entry[11] = 0x20
+    struct.pack_into("<H", entry, 20, deleted_cluster >> 16)
+    struct.pack_into("<H", entry, 26, deleted_cluster & 0xFFFF)
+    struct.pack_into("<I", entry, 28, len(PNG_DATA))
+    image[root_offset:root_offset + 32] = entry
+
+    data_cluster_offset = data_offset + ((deleted_cluster - 2) * cluster_size)
+    image[data_cluster_offset:data_cluster_offset + len(PNG_DATA)] = PNG_DATA
+    image_path.write_bytes(image)
+    return {
+        "deleted_cluster": deleted_cluster,
+        "data_offset": data_cluster_offset,
+        "cluster_size": cluster_size,
+    }
+
+
+def _build_exfat_deleted_png_image(image_path):
+    bytes_per_sector = 512
+    sectors_per_cluster = 1
+    cluster_size = bytes_per_sector * sectors_per_cluster
+    fat_offset_sector = 1
+    fat_length_sectors = 1
+    cluster_heap_sector = 2
+    root_cluster = 2
+    bitmap_cluster = 3
+    deleted_cluster = 4
+    cluster_count = 12
+    total_sectors = 32
+    root_offset = cluster_heap_sector * bytes_per_sector
+    bitmap_offset = root_offset + ((bitmap_cluster - 2) * cluster_size)
+    deleted_offset = root_offset + ((deleted_cluster - 2) * cluster_size)
+
+    image = bytearray(total_sectors * bytes_per_sector)
+    image[0:3] = b"\xeb\x76\x90"
+    image[3:11] = b"EXFAT   "
+    struct.pack_into("<Q", image, 72, total_sectors)
+    struct.pack_into("<I", image, 80, fat_offset_sector)
+    struct.pack_into("<I", image, 84, fat_length_sectors)
+    struct.pack_into("<I", image, 88, cluster_heap_sector)
+    struct.pack_into("<I", image, 92, cluster_count)
+    struct.pack_into("<I", image, 96, root_cluster)
+    struct.pack_into("<I", image, 100, 0x12345678)
+    struct.pack_into("<H", image, 104, 0x0100)
+    image[108] = 9
+    image[109] = 0
+    image[110] = 1
+    image[111] = 0x80
+    image[112] = 20
+    image[510:512] = b"\x55\xaa"
+
+    fat_offset = fat_offset_sector * bytes_per_sector
+    struct.pack_into("<I", image, fat_offset + (root_cluster * 4), 0xFFFFFFFF)
+    struct.pack_into("<I", image, fat_offset + (bitmap_cluster * 4), 0xFFFFFFFF)
+    struct.pack_into("<I", image, fat_offset + (deleted_cluster * 4), 0xFFFFFFFF)
+
+    bitmap_entry = bytearray(32)
+    bitmap_entry[0] = 0x81
+    struct.pack_into("<I", bitmap_entry, 20, bitmap_cluster)
+    struct.pack_into("<Q", bitmap_entry, 24, 4)
+    image[root_offset:root_offset + 32] = bitmap_entry
+
+    file_entry = bytearray(32)
+    file_entry[0] = 0x05
+    file_entry[1] = 2
+    struct.pack_into("<H", file_entry, 4, 0x20)
+    image[root_offset + 32:root_offset + 64] = file_entry
+
+    stream_entry = bytearray(32)
+    stream_entry[0] = 0x40
+    stream_entry[1] = 0x03
+    stream_entry[3] = len("deleted.png")
+    struct.pack_into("<Q", stream_entry, 8, len(PNG_DATA))
+    struct.pack_into("<I", stream_entry, 20, deleted_cluster)
+    struct.pack_into("<Q", stream_entry, 24, len(PNG_DATA))
+    image[root_offset + 64:root_offset + 96] = stream_entry
+
+    name_entry = bytearray(32)
+    name_entry[0] = 0x41
+    name_raw = "deleted.png".encode("utf-16le")
+    name_entry[2:2 + len(name_raw)] = name_raw
+    image[root_offset + 96:root_offset + 128] = name_entry
+
+    bitmap = bytearray(4)
+    # Clusters 2 and 3 are allocated; cluster 4 is free after deletion.
+    bitmap[0] = 0b00000011
+    image[bitmap_offset:bitmap_offset + len(bitmap)] = bitmap
+    image[deleted_offset:deleted_offset + len(PNG_DATA)] = PNG_DATA
+    image_path.write_bytes(image)
+    return {
+        "deleted_cluster": deleted_cluster,
+        "data_offset": deleted_offset,
+        "cluster_size": cluster_size,
+    }
 
 
 class _UnavailableSmartMonitor:
@@ -157,6 +498,13 @@ def _wait_for(client, fetcher, timeout=5.0):
     raise AssertionError(f"Timeout aguardando resposta: {last_payload}")
 
 
+def _normal_path_text(path):
+    text = os.path.normcase(os.path.normpath(str(path)))
+    if text.startswith("\\\\?\\"):
+        text = text[4:]
+    return text
+
+
 def test_regular_file_scan_detects_embedded_png(tmp_path):
     image_path = tmp_path / "sample.img"
     image_path.write_bytes(b"\x00" * 4096 + PNG_DATA + b"\x00" * 4096)
@@ -170,6 +518,358 @@ def test_regular_file_scan_detects_embedded_png(tmp_path):
         assert len(results) == 1
         assert png_matches[0].offset == 4096
         assert png_matches[0].size > 0
+        assert png_matches[0].metadata["format_validation"]["parser"] == "png"
+        assert png_matches[0].metadata["format_validation"]["status"] in {"valid", "partial"}
+        assert png_matches[0].metadata["format_validation"]["found_footer"] is True
+        assert png_matches[0].metadata["recoverability"]["score"] >= 55
+
+
+def test_png_parser_validates_structure_and_size():
+    parser = PNGParser()
+    validation = parser.validate(BytesMediaReader(VALID_PNG_DATA), 0, len(VALID_PNG_DATA))
+
+    assert validation.status == "valid"
+    assert validation.found_header is True
+    assert validation.found_footer is True
+    assert validation.size_estimate == len(VALID_PNG_DATA)
+    assert validation.details["width"] == 1
+    assert validation.details["height"] == 1
+
+
+def test_jpeg_parser_validates_complete_and_truncated_data():
+    parser = JPEGParser()
+    valid = parser.validate(BytesMediaReader(JPG_DATA), 0, len(JPG_DATA))
+    truncated = parser.validate(BytesMediaReader(JPG_DATA[:-2]), 0, len(JPG_DATA) - 2)
+    false_positive = parser.validate(BytesMediaReader(b"\xff\xd8not-a-real-jpeg"), 0, 16)
+
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.size_estimate == len(JPG_DATA)
+    assert valid.status in {"valid", "partial"}
+    assert truncated.found_footer is False
+    assert truncated.status == "partial"
+    assert false_positive.status in {"partial", "corrupt"}
+
+
+def test_pdf_parser_validates_eof_and_startxref():
+    parser = PDFParser()
+    valid = parser.validate(BytesMediaReader(PDF_DATA), 0, len(PDF_DATA))
+    truncated = parser.validate(BytesMediaReader(PDF_DATA.replace(b"%%EOF", b"")), 0, len(PDF_DATA) - 5)
+
+    assert valid.status in {"valid", "partial"}
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.details["has_startxref"] is True
+    assert valid.size_estimate == len(PDF_DATA)
+    assert truncated.found_footer is False
+    assert truncated.status == "partial"
+
+
+def test_zip_openxml_parser_detects_office_structure():
+    parser = ZIPOpenXMLParser()
+    valid = parser.validate(BytesMediaReader(ZIP_DATA), 0, len(ZIP_DATA))
+    truncated = parser.validate(BytesMediaReader(ZIP_DATA[:40]), 0, 40)
+
+    assert valid.status in {"valid", "partial"}
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.details["has_content_types"] is True
+    assert valid.details["office_type"] == "docx"
+    assert valid.size_estimate == len(ZIP_DATA)
+    assert truncated.status == "partial"
+    assert truncated.found_footer is False
+
+
+def test_wav_parser_validates_riff_chunks():
+    parser = WAVParser()
+    valid = parser.validate(BytesMediaReader(WAV_DATA), 0, len(WAV_DATA))
+    truncated = parser.validate(BytesMediaReader(WAV_DATA[:-4]), 0, len(WAV_DATA) - 4)
+
+    assert valid.status == "valid"
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.size_estimate == len(WAV_DATA)
+    assert valid.details["channels"] == 1
+    assert valid.details["sample_rate"] == 8000
+    assert truncated.status in {"partial", "corrupt"}
+    assert truncated.found_footer is False
+
+
+def test_mp4_mov_parser_validates_boxes_and_missing_moov():
+    parser = MP4MOVParser()
+    valid = parser.validate(BytesMediaReader(MP4_DATA), 0, len(MP4_DATA))
+    missing_moov = parser.validate(BytesMediaReader(MP4_MISSING_MOOV_DATA), 0, len(MP4_MISSING_MOOV_DATA))
+    ftyp_offset = parser.validate(BytesMediaReader(MP4_DATA), 4, len(MP4_DATA) - 4)
+
+    assert valid.status == "valid"
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.details["has_moov"] is True
+    assert valid.details["has_mdat"] is True
+    assert valid.size_estimate == len(MP4_DATA)
+    assert missing_moov.status == "partial"
+    assert missing_moov.details["has_moov"] is False
+    assert "moov box not found" in missing_moov.issues
+    assert ftyp_offset.status in {"valid", "partial"}
+    assert ftyp_offset.details["offset_adjusted"] is True
+
+
+def test_mp3_parser_validates_id3_and_frames():
+    parser = MP3Parser()
+    valid = parser.validate(BytesMediaReader(MP3_DATA), 0, len(MP3_DATA))
+    truncated = parser.validate(BytesMediaReader(MP3_DATA[:-100]), 0, len(MP3_DATA) - 100)
+
+    assert valid.status == "valid"
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.details["has_id3"] is True
+    assert valid.details["frame_count"] == 2
+    assert valid.details["first_frame"]["bitrate_kbps"] == 128
+    assert valid.details["first_frame"]["sample_rate"] == 44100
+    assert truncated.status == "partial"
+    assert truncated.found_footer is False
+
+
+def test_sqlite_parser_validates_database_header_and_page(tmp_path):
+    db_path = tmp_path / "sample.sqlite"
+    sqlite_data = _build_sqlite_database(db_path)
+
+    parser = SQLiteParser()
+    valid = parser.validate(BytesMediaReader(sqlite_data), 0, len(sqlite_data))
+    corrupt = parser.validate(BytesMediaReader(b"SQLite format 3\x00" + b"\x00" * 128), 0, 144)
+
+    assert valid.status == "valid"
+    assert valid.found_header is True
+    assert valid.found_footer is True
+    assert valid.details["page_size"] >= 512
+    assert valid.details["first_page_type"] in {0x02, 0x05, 0x0A, 0x0D}
+    assert valid.size_estimate == len(sqlite_data)
+    assert corrupt.status in {"partial", "corrupt"}
+
+
+def test_scanner_uses_format_parser_size_estimates(tmp_path):
+    image_path = tmp_path / "format-estimates.img"
+    image_path.write_bytes(PDF_DATA + b"TRAILING-GARBAGE" + (b"\x00" * 4096))
+
+    scanner = DiskScanner()
+    results = scanner.scan_drive(str(image_path), mode=ScanMode.QUICK, file_types=["pdf"])
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.extension == "pdf"
+    assert result.size == len(PDF_DATA)
+    assert result.metadata["format_validation"]["parser"] == "pdf"
+    assert result.metadata["format_validation"]["found_footer"] is True
+    assert result.metadata["recoverability"]["score"] >= 70
+
+
+def test_scanner_detects_sqlite_with_parser_metadata(tmp_path):
+    db_path = tmp_path / "source.sqlite"
+    sqlite_data = _build_sqlite_database(db_path)
+    image_path = tmp_path / "sqlite-carve.img"
+    image_path.write_bytes((b"\x00" * 1024) + sqlite_data + b"TRAILING")
+
+    scanner = DiskScanner()
+    results = scanner.scan_drive(str(image_path), mode=ScanMode.QUICK, file_types=["sqlite"])
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.extension == "sqlite"
+    assert result.offset == 1024
+    assert result.size == len(sqlite_data)
+    assert result.metadata["format_validation"]["parser"] == "sqlite"
+    assert result.metadata["format_validation"]["status"] == "valid"
+
+
+def test_signature_catalog_filters_by_extension():
+    catalog = SignatureCatalog.from_signatures(FILE_SIGNATURES)
+    png_signatures = catalog.filter_extensions(["png"])
+
+    assert len(png_signatures) == 1
+    assert png_signatures[0].extension == "png"
+
+
+def test_fat32_boot_sector_and_deleted_file_scan(tmp_path):
+    image_path = tmp_path / "fat32-deleted.img"
+    fixture = _build_fat32_deleted_png_image(image_path)
+
+    volume = parse_fat32_boot_sector(image_path.read_bytes()[:512])
+    assert volume.bytes_per_sector == 512
+    assert volume.sectors_per_cluster == 1
+    assert volume.root_cluster == 2
+
+    scanner = DiskScanner()
+    results = scanner.scan_drive(str(image_path), mode=ScanMode.DEEP, file_types=["png"])
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.signature_matched == "fat32:directory"
+    assert result.offset == fixture["data_offset"]
+    assert result.extension == "png"
+    assert result.metadata["filesystem"] == "FAT32"
+    assert result.metadata["deleted"] is True
+    assert result.metadata["chain_source"] == "contiguous_deleted"
+    assert result.metadata["clusters"] == [fixture["deleted_cluster"]]
+    assert result.metadata["fat32_cluster_usage"]["all_known_clusters_free"] is True
+    assert result.metadata["source_extents"] == [{"offset": fixture["data_offset"], "length": len(PNG_DATA)}]
+    assert result.metadata["recoverability"]["components"]["cluster_bitmap"] == 10
+
+
+def test_carver_recovers_fat32_deleted_file_from_source_extents(tmp_path):
+    image_path = tmp_path / "fat32-carve.img"
+    fixture = _build_fat32_deleted_png_image(image_path)
+
+    output_dir = tmp_path / "fat32-output"
+    carver = FileCarver(output_dir=str(output_dir), read_only=True)
+    scan_result = ScanResult(
+        offset=fixture["data_offset"],
+        size=len(PNG_DATA),
+        file_type="PNG Image",
+        extension="png",
+        confidence=0.9,
+        signature_matched="fat32:directory",
+        metadata={
+            "source_device": str(image_path),
+            "source_extents": [
+                {"offset": fixture["data_offset"], "length": len(PNG_DATA)},
+            ],
+        },
+    )
+
+    result = carver.carve_file(str(image_path), scan_result, verify=True)
+
+    assert result.success is True
+    recovered_path = Path(result.recovered_path)
+    assert recovered_path.exists()
+    assert recovered_path.read_bytes() == PNG_DATA
+    assert result.verification_status in {"verified", "partial"}
+
+
+def test_exfat_boot_sector_and_deleted_file_scan(tmp_path):
+    image_path = tmp_path / "exfat-deleted.img"
+    fixture = _build_exfat_deleted_png_image(image_path)
+
+    volume = parse_exfat_boot_sector(image_path.read_bytes()[:512])
+    assert volume.bytes_per_sector == 512
+    assert volume.sectors_per_cluster == 1
+    assert volume.root_directory_cluster == 2
+
+    scanner = DiskScanner()
+    results = scanner.scan_drive(str(image_path), mode=ScanMode.DEEP, file_types=["png"])
+
+    assert len(results) == 1
+    result = results[0]
+    assert result.signature_matched == "exfat:directory"
+    assert result.offset == fixture["data_offset"]
+    assert result.extension == "png"
+    assert result.metadata["filesystem"] == "exFAT"
+    assert result.metadata["deleted"] is True
+    assert result.metadata["no_fat_chain"] is True
+    assert result.metadata["chain_source"] == "nofatchain_contiguous"
+    assert result.metadata["clusters"] == [fixture["deleted_cluster"]]
+    assert result.metadata["exfat_cluster_usage"]["all_known_clusters_free"] is True
+    assert result.metadata["source_extents"] == [{"offset": fixture["data_offset"], "length": len(PNG_DATA)}]
+    assert result.metadata["recoverability"]["components"]["cluster_bitmap"] == 10
+
+
+def test_carver_recovers_exfat_deleted_file_from_source_extents(tmp_path):
+    image_path = tmp_path / "exfat-carve.img"
+    fixture = _build_exfat_deleted_png_image(image_path)
+
+    output_dir = tmp_path / "exfat-output"
+    carver = FileCarver(output_dir=str(output_dir), read_only=True)
+    scan_result = ScanResult(
+        offset=fixture["data_offset"],
+        size=len(PNG_DATA),
+        file_type="PNG Image",
+        extension="png",
+        confidence=0.9,
+        signature_matched="exfat:directory",
+        metadata={
+            "source_device": str(image_path),
+            "source_extents": [
+                {"offset": fixture["data_offset"], "length": len(PNG_DATA)},
+            ],
+        },
+    )
+
+    result = carver.carve_file(str(image_path), scan_result, verify=True)
+
+    assert result.success is True
+    recovered_path = Path(result.recovered_path)
+    assert recovered_path.exists()
+    assert recovered_path.read_bytes() == PNG_DATA
+    assert result.verification_status in {"verified", "partial"}
+
+
+def test_forensic_imager_creates_image_manifest_and_hash(tmp_path):
+    source = tmp_path / "source.bin"
+    image_path = tmp_path / "case" / "source.img"
+    source_data = b"revivax-image" * 1024
+    source.write_bytes(source_data)
+
+    progress_events = []
+    manifest = ForensicImager(block_size=1024).create_image(
+        str(source),
+        image_path,
+        progress_callback=lambda current, total, message: progress_events.append((current, total, message)),
+    )
+
+    assert image_path.read_bytes() == source_data
+    assert manifest.completed is True
+    assert manifest.bytes_copied == len(source_data)
+    assert manifest.sha256 == hashlib.sha256(source_data).hexdigest()
+    assert progress_events
+
+    manifest_path = ForensicImager.manifest_path_for(image_path)
+    manifest_payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest_payload["completed"] is True
+    assert manifest_payload["sha256"] == hashlib.sha256(source_data).hexdigest()
+    assert manifest_payload["bad_blocks"] == []
+
+
+def test_api_creates_forensic_image(tmp_path, monkeypatch):
+    manager = recovery_module.RecoveryManager(
+        output_dir=str(tmp_path / "recovered"),
+        logs_dir=str(tmp_path / "test-logs"),
+    )
+    monkeypatch.setattr(webapp, "recovery_manager", manager)
+    monkeypatch.setattr(webapp, "smart_monitor", _UnavailableSmartMonitor())
+
+    source = tmp_path / "api-source.bin"
+    image_path = tmp_path / "images" / "api-source.img"
+    source_data = b"api-image" * 2048
+    source.write_bytes(source_data)
+
+    webapp._reset_image_progress()
+    with webapp.app.test_client() as client:
+        response = client.post(
+            "/api/image/create",
+            json={
+                "source": str(source),
+                "image_path": str(image_path),
+                "block_size": 1024,
+            },
+        )
+
+        payload = response.get_json()
+        assert response.status_code == 200
+        assert payload["success"] is True
+        assert _normal_path_text(payload["image_path"]) == _normal_path_text(image_path.resolve())
+
+        def _image_done():
+            progress = client.get("/api/image/progress").get_json()["progress"]
+            if progress["status"] in ("completed", "error"):
+                return progress
+            return None
+
+        progress = _wait_for(client, _image_done)
+
+    assert progress["status"] == "completed"
+    assert progress["sha256"] == hashlib.sha256(source_data).hexdigest()
+    assert image_path.read_bytes() == source_data
+    manifest_path = ForensicImager.manifest_path_for(image_path)
+    assert manifest_path.exists()
 
 
 def test_api_scan_recover_and_export_smoke(tmp_path, monkeypatch):
@@ -263,9 +963,9 @@ def test_scan_results_follow_current_job_id(tmp_path, monkeypatch):
 
     original_scan_drive = manager.scanner.scan_drive
 
-    def delayed_scan_drive(drive_path, mode=ScanMode.QUICK, file_types=None, progress_callback=None, sector_size=512):
+    def delayed_scan_drive(drive_path, mode=ScanMode.QUICK, file_types=None, progress_callback=None, sector_size=512, *, prepared=False):
         time.sleep(0.2)
-        return original_scan_drive(drive_path, mode, file_types, progress_callback, sector_size)
+        return original_scan_drive(drive_path, mode, file_types, progress_callback, sector_size, prepared=prepared)
 
     monkeypatch.setattr(manager.scanner, "scan_drive", delayed_scan_drive)
 
@@ -385,6 +1085,285 @@ def test_deep_ntfs_folder_scan_returns_deleted_files_via_mft(tmp_path):
     assert result.metadata["scan_source"] == "ntfs_mft"
     assert result.metadata["source_device"] == str(image_path)
     assert result.metadata["data_runs"] == [{"lcn": 20, "length_clusters": 1}]
+
+
+def test_deep_ntfs_folder_scan_scores_cluster_bitmap_evidence(tmp_path):
+    image_path = tmp_path / "ntfs-bitmap.img"
+    allocated_lcns = [lcn for lcn in range(32) if lcn != 20]
+    _build_ntfs_image(
+        image_path,
+        mount_cluster_runs=[(20, 1)],
+        bitmap_data=_build_cluster_bitmap(allocated_lcns),
+    )
+
+    scanner = DiskScanner()
+    png_signature = [sig for sig in FILE_SIGNATURES if sig.extension == "png"]
+    scanner._scan_folder_deep_ntfs(
+        str(tmp_path / "Target"),
+        png_signature,
+        context={
+            "volume_device": str(image_path),
+            "volume_mountpoint": str(tmp_path),
+            "filesystem": "NTFS",
+            "effective_mode": "deep",
+            "strategy": "ntfs_mft",
+        },
+    )
+
+    assert len(scanner.results) == 1
+    usage = scanner.results[0].metadata["ntfs_cluster_usage"]
+    recoverability = scanner.results[0].metadata["recoverability"]
+    assert usage["bitmap_available"] is True
+    assert usage["free_clusters"] == 1
+    assert usage["allocated_clusters"] == 0
+    assert usage["all_known_clusters_free"] is True
+    assert recoverability["components"]["cluster_bitmap"] == 10
+    assert "Clusters ainda aparecem livres no bitmap" in recoverability["reasons"]
+
+
+def test_deep_ntfs_folder_scan_merges_attribute_list_data_streams(tmp_path):
+    image_path = tmp_path / "ntfs-attribute-list.img"
+    image_size = 64 * 1024
+    image = bytearray(image_size)
+    image[3:11] = b"NTFS    "
+    struct.pack_into("<H", image, 11, 512)
+    image[13] = 1
+    struct.pack_into("<Q", image, 48, 1)
+    struct.pack_into("<b", image, 64, -10)
+    struct.pack_into("<b", image, 68, 1)
+
+    mft_offset = 512
+    image[mft_offset + (5 * 1024):mft_offset + (6 * 1024)] = _build_mft_record(5, "", 5, is_dir=True, in_use=True)
+    image[mft_offset + (10 * 1024):mft_offset + (11 * 1024)] = _build_mft_record(10, "Target", 5, is_dir=True, in_use=True)
+    image[mft_offset + (11 * 1024):mft_offset + (12 * 1024)] = _build_mft_record(
+        11,
+        "deleted.png",
+        10,
+        is_dir=False,
+        in_use=False,
+        data_streams=[
+            {"name": "", "data_runs": [(20, 1)], "real_size": len(PNG_DATA) + 512},
+        ],
+        attribute_list_entries=[
+            {"attr_type": 0x80, "record_reference": 12, "lowest_vcn": 1},
+        ],
+        real_size=len(PNG_DATA) + 512,
+    )
+    image[mft_offset + (12 * 1024):mft_offset + (13 * 1024)] = _build_mft_record(
+        12,
+        "",
+        5,
+        is_dir=False,
+        in_use=False,
+        data_streams=[
+            {"name": "", "data_runs": [(21, 1)], "real_size": len(PNG_DATA) + 512},
+        ],
+        real_size=len(PNG_DATA) + 512,
+        include_filename=False,
+    )
+    image_path.write_bytes(image)
+
+    scanner = DiskScanner()
+    png_signature = [sig for sig in FILE_SIGNATURES if sig.extension == "png"]
+    scanner._scan_folder_deep_ntfs(
+        str(tmp_path / "Target"),
+        png_signature,
+        context={
+            "volume_device": str(image_path),
+            "volume_mountpoint": str(tmp_path),
+            "filesystem": "NTFS",
+            "effective_mode": "deep",
+            "strategy": "ntfs_mft",
+        },
+    )
+
+    assert len(scanner.results) == 1
+    result = scanner.results[0]
+    assert result.is_fragmented is True
+    assert result.metadata["attribute_list_entries"] == 1
+    assert result.metadata["stream_source_records"] == [11, 12]
+    assert result.metadata["data_runs"] == [
+        {"lcn": 20, "length_clusters": 1},
+        {"lcn": 21, "length_clusters": 1},
+    ]
+    assert len(result.metadata["extents"]) == 2
+
+
+def test_ntfs_usn_parser_reads_delete_event():
+    journal = _build_usn_v2_record(
+        file_reference=11,
+        parent_reference=10,
+        name="deleted.png",
+        reason=0x00000200 | 0x80000000,
+        usn=42,
+    )
+
+    events = parse_usn_journal(journal)
+
+    assert len(events) == 1
+    assert events[0].file_reference == 11
+    assert events[0].parent_reference == 10
+    assert events[0].name == "deleted.png"
+    assert "FILE_DELETE" in events[0].reason_flags
+    assert "CLOSE" in events[0].reason_flags
+
+
+def test_deep_ntfs_folder_scan_adds_usn_journal_metadata(tmp_path):
+    image_path = tmp_path / "ntfs-usn.img"
+    image_size = 64 * 1024
+    image = bytearray(image_size)
+    image[3:11] = b"NTFS    "
+    struct.pack_into("<H", image, 11, 512)
+    image[13] = 1
+    struct.pack_into("<Q", image, 48, 1)
+    struct.pack_into("<b", image, 64, -10)
+    struct.pack_into("<b", image, 68, 1)
+
+    journal = _build_usn_v2_record(
+        file_reference=11,
+        parent_reference=10,
+        name="deleted.png",
+        reason=0x00000200 | 0x00001000 | 0x80000000,
+        usn=100,
+    )
+
+    mft_offset = 512
+    image[mft_offset + (5 * 1024):mft_offset + (6 * 1024)] = _build_mft_record(5, "", 5, is_dir=True, in_use=True)
+    image[mft_offset + (7 * 1024):mft_offset + (8 * 1024)] = _build_mft_record(7, "$Extend", 5, is_dir=True, in_use=True)
+    image[mft_offset + (8 * 1024):mft_offset + (9 * 1024)] = _build_mft_record(
+        8,
+        "$UsnJrnl",
+        7,
+        is_dir=False,
+        in_use=True,
+        data_streams=[
+            {"name": "$J", "resident_data": journal},
+        ],
+        real_size=len(journal),
+    )
+    image[mft_offset + (10 * 1024):mft_offset + (11 * 1024)] = _build_mft_record(10, "Target", 5, is_dir=True, in_use=True)
+    image[mft_offset + (11 * 1024):mft_offset + (12 * 1024)] = _build_mft_record(
+        11,
+        "deleted.png",
+        10,
+        is_dir=False,
+        in_use=False,
+        data_runs=[(20, 1)],
+        real_size=len(PNG_DATA),
+    )
+    image_path.write_bytes(image)
+
+    scanner = DiskScanner()
+    png_signature = [sig for sig in FILE_SIGNATURES if sig.extension == "png"]
+    scanner._scan_folder_deep_ntfs(
+        str(tmp_path / "Target"),
+        png_signature,
+        context={
+            "volume_device": str(image_path),
+            "volume_mountpoint": str(tmp_path),
+            "filesystem": "NTFS",
+            "effective_mode": "deep",
+            "strategy": "ntfs_mft",
+        },
+    )
+
+    assert len(scanner.results) == 1
+    usn = scanner.results[0].metadata["usn_journal"]
+    assert usn["event_count"] == 1
+    assert usn["has_delete_event"] is True
+    assert usn["has_rename_event"] is True
+    assert usn["events"][0]["name"] == "deleted.png"
+    assert usn["events"][0]["usn"] == 100
+
+
+def test_ntfs_parser_reads_standard_info_and_alternate_data_streams():
+    record_raw = _build_mft_record(
+        42,
+        "carrier.bin",
+        5,
+        in_use=False,
+        data_streams=[
+            {"name": "", "resident_data": b"plain-default"},
+            {"name": "hidden.png", "resident_data": PNG_DATA, "attr_flags": 0x8000},
+        ],
+        include_standard_info=True,
+        real_size=len(PNG_DATA),
+    )
+    boot = bytearray(512)
+    boot[3:11] = b"NTFS    "
+    struct.pack_into("<H", boot, 11, 512)
+    boot[13] = 1
+    struct.pack_into("<Q", boot, 48, 1)
+    struct.pack_into("<b", boot, 64, -10)
+    struct.pack_into("<b", boot, 68, 1)
+    volume = parse_boot_sector(bytes(boot))
+
+    record = parse_file_record(record_raw, volume, 42)
+
+    assert record.name == "carrier.bin"
+    assert record.standard_information is not None
+    assert record.standard_information.file_attributes == 0x20
+    assert len(record.data_streams) == 2
+    default_stream = next(stream for stream in record.data_streams if stream.name == "")
+    ads_stream = next(stream for stream in record.data_streams if stream.name == "hidden.png")
+    assert default_stream.resident_data == b"plain-default"
+    assert ads_stream.resident_data == PNG_DATA
+    assert ads_stream.is_sparse is True
+    assert record.resident_data == b"plain-default"
+
+
+def test_deep_ntfs_folder_scan_returns_ads_streams(tmp_path):
+    image_path = tmp_path / "ntfs-ads.img"
+    image_size = 64 * 1024
+    image = bytearray(image_size)
+    image[3:11] = b"NTFS    "
+    struct.pack_into("<H", image, 11, 512)
+    image[13] = 1
+    struct.pack_into("<Q", image, 48, 1)
+    struct.pack_into("<b", image, 64, -10)
+    struct.pack_into("<b", image, 68, 1)
+
+    mft_offset = 512
+    image[mft_offset + (5 * 1024):mft_offset + (6 * 1024)] = _build_mft_record(5, "", 5, is_dir=True, in_use=True)
+    image[mft_offset + (10 * 1024):mft_offset + (11 * 1024)] = _build_mft_record(10, "Target", 5, is_dir=True, in_use=True)
+    image[mft_offset + (11 * 1024):mft_offset + (12 * 1024)] = _build_mft_record(
+        11,
+        "carrier.bin",
+        10,
+        is_dir=False,
+        in_use=False,
+        data_streams=[
+            {"name": "", "resident_data": b"plain-default"},
+            {"name": "hidden.png", "resident_data": PNG_DATA, "attr_flags": 0x8000},
+        ],
+        include_standard_info=True,
+        real_size=len(PNG_DATA),
+    )
+    image_path.write_bytes(image)
+
+    scanner = DiskScanner()
+    png_signature = [sig for sig in FILE_SIGNATURES if sig.extension == "png"]
+    scanner._scan_folder_deep_ntfs(
+        str(tmp_path / "Target"),
+        png_signature,
+        context={
+            "volume_device": str(image_path),
+            "volume_mountpoint": str(tmp_path),
+            "filesystem": "NTFS",
+            "effective_mode": "deep",
+            "strategy": "ntfs_mft",
+        },
+    )
+
+    assert len(scanner.results) == 1
+    result = scanner.results[0]
+    assert result.extension == "png"
+    assert result.metadata["is_ads"] is True
+    assert result.metadata["stream_name"] == "hidden.png"
+    assert result.metadata["original_path"].endswith("carrier.bin:hidden.png")
+    assert result.metadata["ntfs_flags"]["sparse"] is True
+    assert result.metadata["standard_information"]["file_attributes"] == 0x20
+    assert result.metadata["resident_data_b64"] == base64.b64encode(PNG_DATA).decode("ascii")
 
 
 def test_carver_recovers_ntfs_resident_data(tmp_path):
@@ -567,7 +1546,7 @@ def test_browse_folder_passes_title_via_environment(monkeypatch):
 
     captured = {}
 
-    def fake_check_output(cmd, text, timeout, env):
+    def fake_check_output(cmd, encoding, timeout, env):
         captured["cmd"] = cmd
         captured["env"] = env
         return ""
@@ -583,7 +1562,8 @@ def test_browse_folder_passes_title_via_environment(monkeypatch):
     assert response.get_json()["cancelled"] is True
     assert captured["env"]["REVIVAX_BROWSE_TITLE"]
     assert "REVIVAX_BROWSE_TITLE" in captured["env"]
-    assert "os.environ.get('REVIVAX_BROWSE_TITLE'" in captured["cmd"][2]
+    assert captured["cmd"][-1] == "--choose-folder"
+    assert captured["env"]["PYTHONIOENCODING"] == "utf-8"
 
 
 def test_security_headers_are_present():
@@ -678,3 +1658,114 @@ def test_static_vendor_assets_are_served():
     assert tailwind.status_code == 200
     assert fontawesome.status_code == 200
     assert icon.status_code == 200
+
+
+@pytest.mark.parametrize("mode", [ScanMode.QUICK, ScanMode.DEEP])
+def test_signature_crosses_chunk_boundary_without_duplicates(tmp_path, monkeypatch, mode):
+    scanner_module = importlib.import_module("core.scanner")
+    monkeypatch.setattr(scanner_module, "DEEP_SCAN_CHUNK_SIZE", 512)
+    boundary = 512 if mode is ScanMode.DEEP else 16 * 1024 * 1024
+    offset = boundary - 3
+    image = tmp_path / "boundary.img"
+    with image.open("wb") as target:
+        target.seek(offset)
+        target.write(VALID_PNG_DATA)
+
+    results = DiskScanner().scan_drive(str(image), mode=mode, file_types=["png"])
+    assert [(result.offset, result.size) for result in results] == [(offset, len(VALID_PNG_DATA))]
+
+
+def test_imaging_rejects_existing_outputs_and_reads_past_bad_block(tmp_path, monkeypatch):
+    class UnreliableSource(io.BytesIO):
+        def read(self, size=-1):
+            if self.tell() == 4:
+                raise OSError("unreadable block")
+            return super().read(size)
+
+    imager = ForensicImager(block_size=4)
+    monkeypatch.setattr(imager, "_open_source", lambda source: (UnreliableSource(b"AAAABBBBCCCC"), 12))
+    image = tmp_path / "image.img"
+    result = imager.create_image("synthetic-source", image)
+    expected = b"AAAA" + bytes(4) + b"CCCC"
+    assert result.completed
+    assert result.sha256 == hashlib.sha256(expected).hexdigest()
+    assert [(block.offset, block.length) for block in result.bad_blocks] == [(4, 4)]
+    with pytest.raises(FileExistsError):
+        imager.create_image("synthetic-source", image)
+    assert image.read_bytes() == expected
+
+
+def test_scan_stop_preserves_state_during_worker_shutdown(tmp_path, monkeypatch):
+    manager = recovery_module.RecoveryManager(
+        output_dir=str(tmp_path / "recovered"), logs_dir=str(tmp_path / "test-logs")
+    )
+    monkeypatch.setattr(webapp, "recovery_manager", manager)
+    monkeypatch.setattr(webapp, "smart_monitor", _UnavailableSmartMonitor())
+    source = tmp_path / "source"
+    source.mkdir()
+    started = threading.Event()
+    finish = threading.Event()
+    scan = manager.scanner.scan_drive
+
+    def delayed_scan(*args, **kwargs):
+        started.set()
+        assert finish.wait(5)
+        return scan(*args, **kwargs)
+
+    monkeypatch.setattr(manager.scanner, "scan_drive", delayed_scan)
+    with webapp.app.test_client() as client:
+        try:
+            assert client.post("/api/scan/start", json={"drive": str(source)}).status_code == 200
+            assert started.wait(5)
+            assert client.post("/api/scan/stop").status_code == 200
+            assert client.post("/api/scan/reset").status_code == 409
+            assert client.post("/api/scan/start", json={"drive": str(source)}).status_code == 409
+        finally:
+            finish.set()
+            if webapp._operation_worker:
+                webapp._operation_worker.join(5)
+
+        assert client.get("/api/scan/progress").get_json()["progress"]["status"] == "stopped"
+        assert manager.get_current_job().status == recovery_module.RecoveryStatus.CANCELLED
+        assert client.post("/api/scan/reset").status_code == 200
+
+
+def test_recovery_uses_result_index_and_keeps_state_on_destination_error(tmp_path, monkeypatch):
+    manager = recovery_module.RecoveryManager(
+        output_dir=str(tmp_path / "recovered"), logs_dir=str(tmp_path / "test-logs")
+    )
+    monkeypatch.setattr(webapp, "recovery_manager", manager)
+    source = tmp_path / "source"
+    source.mkdir()
+    job = manager.create_job(str(source), ScanMode.QUICK)
+    job.status = recovery_module.RecoveryStatus.COMPLETED
+    for index, (name, data, score) in enumerate([
+        ("sample.jpg", JPG_DATA, 0.4), ("selected.png", VALID_PNG_DATA, 0.9)
+    ]):
+        path = source / name
+        path.write_bytes(data)
+        job.scan_results.append(ScanResult(
+            index, len(data), path.suffix[1:].upper(), path.suffix[1:], score, "",
+            metadata={"original_path": str(path)},
+        ))
+
+    with webapp.app.test_client() as client:
+        top = client.get("/api/scan/results").get_json()["results"][0]
+        assert top["index"] == 1
+        request = {"job_id": job.id, "indices": [top["index"]]}
+        assert client.post("/api/recover/start", json={**request, "output_dir": str(source / "nested")}).status_code == 400
+        assert job.status == recovery_module.RecoveryStatus.COMPLETED
+        assert client.post("/api/recover/start", json={**request, "indices": [-1]}).status_code == 400
+        output = tmp_path / "new" / "destination"
+        assert client.post("/api/recover/start", json={**request, "output_dir": str(output)}).status_code == 200
+        webapp._operation_worker.join(5)
+        result = client.get("/api/recover/results").get_json()
+        assert result["successful"] == 1
+        assert Path(result["results"][0]["recovered_path"]).read_bytes() == VALID_PNG_DATA
+
+
+def test_api_mutations_require_local_browser_origin():
+    with webapp.app.test_client() as client:
+        response = client.post("/api/scan/reset", json={}, headers={"Origin": "https://example.com"})
+        assert response.status_code == 403
+        assert client.get("/", headers={"Host": "example.com"}).status_code == 400

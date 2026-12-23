@@ -13,10 +13,12 @@ This project is a Windows-focused, local-first recovery system. Changes should p
 
 ## 🧱 Development Setup
 
+Use Python 3.10 or newer on Windows.
+
 ```bash
 python -m venv venv
 venv\Scripts\activate
-pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
@@ -80,7 +82,7 @@ If your change touches launch/startup behavior, also verify:
 - the app still starts on the first available local port,
 - the dashboard loads without JavaScript errors.
 
-If your change touches scanning or recovery logic, validate with safe sample files or disk image files before claiming support for physical-drive scenarios.
+Use synthetic sample files or disk images for recovery tests. For UI changes, check English and the default Brazilian Portuguese on desktop and narrow screens. For packaging changes, smoke-test the generated executable and the native folder picker.
 
 ## 📝 Pull Request Guidance
 
@@ -99,6 +101,8 @@ Good PRs usually include:
 - test evidence,
 - screenshots for UI changes when relevant.
 
+Review the staged changes for private data before opening a pull request. Keep local configuration, logs, recovered files, disk images, and internal notes outside the commit.
+
 ## 🔒 Security-Sensitive Changes
 
 If your contribution affects security-sensitive code, read [SECURITY.md](SECURITY.md) first.
@@ -115,7 +119,7 @@ Examples:
 
 - Prefer small, explicit changes.
 - Keep behavior predictable.
-- Preserve ASCII unless the file already uses Unicode.
+- Save documentation and translations as UTF-8.
 - Match existing code style unless there is a strong reason to improve it.
 - Add tests when fixing regressions.
 

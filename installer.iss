@@ -1,9 +1,11 @@
 #define AppName "RevivaX"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppPublisher "INformigados"
 #define AppURL "https://github.com/informigados/revivax"
 #define AppExeName "RevivaX.exe"
-#define DistDir "dist\RevivaX"
+#ifndef DistDir
+  #define DistDir "dist\RevivaX"
+#endif
 
 [Setup]
 AppId={{B7D5A90A-2E2C-4E0F-8C53-3D43A4C2B5E7}
@@ -41,6 +43,7 @@ Name: "desktopicon"; Description: "Criar atalho na Area de Trabalho"; GroupDescr
 
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"

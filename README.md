@@ -5,12 +5,12 @@
 <h1 align="center">RevivaX</h1>
 
 <p align="center">
-  <strong>Professional read-only data recovery system for Windows</strong>
+  <strong>Local file recovery for Windows</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&logoColor=white" alt="Python 3.8+"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/backend-Flask-000000?logo=flask&logoColor=white" alt="Flask">
   <a href="https://github.com/informigados/revivax/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/security-policy-2563eb" alt="Security Policy"></a>
@@ -26,11 +26,15 @@ The current implementation is designed for **local execution only**. The web int
 
 The default interface language is **Portuguese (Brazil)**. Active translations are also available for **English**, **Portuguese (Portugal)**, and **Spanish**.
 
+![RevivaX recovery dashboard in English with synthetic scan results](docs/assets/revivax-en.png)
+
 ## ✨ Features
 
-- 🔎 **Quick Scan and Deep Scan** for signature-based file discovery.
+- 🔎 **Quick Scan and Deep Scan** for signature-based discovery and structural format validation.
 - 💽 **Raw device access on Windows** for low-level disk inspection when running with administrator privileges.
-- 📁 **Folder scan mode** for safer validation, triage, and demo workflows.
+- 📁 **Folder and disk image input** for scanning accessible files or an existing raw image.
+- 🗂️ **Filesystem metadata** from NTFS for supported Windows folders and from FAT32 and exFAT for supported volumes and volume images.
+- 🧾 **Raw imaging** with resumable checkpoints and a manifest containing the SHA-256 digest and unreadable-block details.
 - 🧠 **SMART health monitoring** with `smartctl` integration and PowerShell fallback.
 - ♻️ **Selective recovery** of discovered files to a separate output directory.
 - 📊 **Local dashboard** with scan progress, results, logs, and system status.
@@ -102,7 +106,7 @@ python main.py
 ## 🛠️ Requirements
 
 - Windows 10 or Windows 11
-- Python 3.8+
+- Python 3.10 or newer when running from source
 - Administrator privileges for physical/raw disk access
 - Internet access on first run if dependencies or `smartctl` need to be fetched
 
@@ -112,6 +116,10 @@ Optional:
 - Inno Setup 6, only if you want to generate the Windows installer
 
 ## ▶️ Quick Start
+
+Download the Windows installer from the [v1.1.0 release](https://github.com/informigados/revivax/releases/tag/v1.1.0). Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and enter a **Recovery destination** before extracting them.
+
+Use a different physical drive for disk images and recovered files when working from a physical source. Recovery depends on how much data remains readable. Overwrites, SSD TRIM, encryption, and fragmentation can reduce the chance of success. Filesystem metadata parsing for FAT32 and exFAT requires the image to start at the volume boot sector.
 
 ### Recommended: Windows launcher
 
@@ -150,6 +158,8 @@ python -m pytest -q
 Covered scenarios include:
 
 - raw image file scanning,
+- NTFS, FAT32, and exFAT metadata using synthetic fixtures,
+- raw imaging and format validation,
 - API-based scan flow,
 - recovery flow,
 - export flow.
@@ -171,7 +181,6 @@ dist\RevivaX\RevivaX.exe
 Packaging details:
 
 - static and template assets are bundled,
-- the local `tools` directory is bundled when present,
 - the executable is marked to request **administrator elevation**,
 - writable runtime data is redirected to a user-writable application directory when running as a packaged app.
 
@@ -229,15 +238,14 @@ revivax/
 
 Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
 
-## 🗺️ Roadmap
-
-- [ ] Replace polling/SSE progress paths with a more unified real-time transport.
-- [ ] Add persistent recovery/session storage.
-- [ ] Expand file signature coverage.
-- [ ] Improve frontend asset packaging to remove runtime CDN dependencies.
-- [ ] Add broader automated coverage for SMART, logs, and CSV export.
-
 ## 📝 Changelog
+
+### 1.1.0
+
+- Added raw imaging with resumable checkpoints, SHA-256, and unreadable-block recording.
+- Expanded filesystem-aware scanning and structured validation of recovered files.
+- Fixed result selection after sorting, scan cancellation, and the packaged Windows folder picker.
+- Added an explicit recovery destination and per-file recovery errors.
 
 ### 2026-03-20 (1.0.0)
 

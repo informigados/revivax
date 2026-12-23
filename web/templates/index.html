@@ -307,7 +307,7 @@
               </div>
               <div class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg">
                 <span class="text-gray-400" data-i18n="system.version">Versão</span>
-                <span class="text-gray-300">1.0.0</span>
+                <span class="text-gray-300">{{ version }}</span>
               </div>
             </div>
           </div>
@@ -336,7 +336,7 @@
                 </button>
                 <button id="src-btn-folder" onclick="setScanSource('folder')"
                   class="px-4 py-1.5 text-sm font-medium bg-gray-800 text-gray-400 hover:bg-gray-700 transition">
-                  <i class="fas fa-folder-open mr-1"></i><span data-i18n="recovery.sourceFolder">Pasta</span>
+                  <i class="fas fa-folder-open mr-1"></i><span data-i18n="recovery.sourcePath">Pasta ou imagem</span>
                 </button>
               </div>
             </div>
@@ -357,10 +357,10 @@
             </div>
             <!-- Folder path input (hidden by default) -->
             <div id="src-folder-panel" class="hidden sm:col-span-2 xl:col-span-1">
-              <label class="block text-sm text-gray-400 mb-2" data-i18n="recovery.folderPath">Caminho da pasta</label>
+              <label class="block text-sm text-gray-400 mb-2" for="scan-folder-path" data-i18n="recovery.folderPath">Pasta ou imagem de disco</label>
               <div class="flex gap-2">
                 <input id="scan-folder-path" type="text" placeholder="Ex: C:\\Users\\Fulano\\Documentos"
-                  class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono"
+                  class="min-w-0 flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono"
                 />
                 <button id="browse-folder-btn" onclick="browseFolderNative()" title="Selecionar pasta"
                   class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition flex-shrink-0">
@@ -381,6 +381,29 @@
               <button onclick="startScan()" id="start-scan-btn"
                 class="w-full bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 text-white font-medium py-2 px-4 rounded-lg transition">
                 <i class="fas fa-play mr-2"></i><span data-i18n="recovery.start">Iniciar Varredura</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="forensic-image-panel" class="mt-4 rounded-lg border border-gray-700 bg-gray-800/50 px-4 py-3">
+            <label class="flex items-start gap-3 cursor-pointer">
+              <input id="forensic-image-first" type="checkbox"
+                class="mt-1 h-4 w-4 rounded border-gray-600 bg-gray-900 text-primary focus:ring-primary"
+                onchange="toggleForensicImageOptions()">
+              <span class="min-w-0">
+                <span class="block text-sm font-medium text-gray-200" data-i18n="image.firstLabel">Criar imagem forense antes da varredura</span>
+                <span class="block text-xs text-gray-400 mt-0.5" data-i18n="image.firstHint">Copia a origem para um .img e executa a varredura sobre a imagem gerada.</span>
+              </span>
+            </label>
+            <div id="forensic-image-options" class="hidden mt-3 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end">
+              <div>
+                <label class="block text-sm text-gray-400 mb-2" data-i18n="image.outputFolder">Pasta de destino da imagem</label>
+                <input id="forensic-image-dir" type="text" placeholder="Ex.: D:\Casos\RevivaX"
+                  class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono">
+              </div>
+              <button id="browse-image-folder-btn" onclick="browseImageFolderNative()" type="button"
+                class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition">
+                <i class="fas fa-folder-open mr-1"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
               </button>
             </div>
           </div>
@@ -471,6 +494,18 @@
                 </button>
               </div>
             </div>
+          </div>
+          <div class="px-4 sm:px-6 pb-4">
+            <label for="recovery-output-dir" class="block text-sm text-gray-300 mb-2" data-i18n="recovery.outputFolder">Destino da recuperação</label>
+            <div class="flex flex-wrap gap-2">
+              <input id="recovery-output-dir" type="text" autocomplete="off"
+                class="min-w-[12rem] flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono focus:border-primary focus:outline-none">
+              <button type="button" onclick="browseFolderNative('recovery-output-dir')"
+                class="rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm hover:bg-gray-600">
+                <i class="fas fa-folder-open mr-1" aria-hidden="true"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
+              </button>
+            </div>
+            <p id="recovery-errors" role="alert" class="hidden mt-2 max-h-28 overflow-auto break-all whitespace-pre-wrap text-sm text-danger"></p>
           </div>
           <div class="px-6 pt-3 pb-1 text-xs text-primary sm:hidden" data-i18n="table.scrollHint">Deslize para ver todas as colunas</div>
           <div class="overflow-x-auto">
@@ -653,7 +688,7 @@
     </footer>
 
     <!-- Toast Container -->
-    <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
+    <div id="toast-container" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-50 space-y-2"></div>
 
     <script src="{{ url_for('static', filename='js/i18n-pt-BR.js') }}"></script>
     <script src="{{ url_for('static', filename='js/i18n-pt-PT.js') }}"></script>

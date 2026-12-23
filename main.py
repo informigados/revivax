@@ -5,7 +5,6 @@ Ponto de entrada principal da aplicação
 
 Uso:
     python main.py              # Inicia servidor web
-    python main.py --cli        # Modo CLI (futuro)
     python main.py --version    # Mostra versão
 """
 
@@ -47,14 +46,15 @@ BASE_DIR = Path(__file__).parent.absolute()
 sys.path.insert(0, str(BASE_DIR))
 
 # Imports
-from web.app import app, init_managers
+from web.app import app, choose_folder, init_managers
+from core import __version__
 from core.runtime_paths import get_logs_dir, get_recovered_dir, get_runtime_root
 
 # Configuração de logging
 def setup_logging():
     """Configura logging do sistema"""
     log_dir = get_logs_dir()
-    log_dir.mkdir(exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
     
     log_file = log_dir / 'revivax.log'
     
@@ -72,7 +72,7 @@ def setup_logging():
 
 def print_banner():
     """Imprime banner do sistema"""
-    banner = """
+    banner = f"""
     ╔══════════════════════════════════════════════════════════════╗
     ║                                                              ║
     ║   ██████╗ ███████╗██╗   ██╗██╗██╗   ██╗ █████╗ ██╗  ██╗      ║
@@ -84,7 +84,7 @@ def print_banner():
     ║                                                              ║
     ║           Sistema Avançado de Recuperação de Arquivos        ║
     ║                                                              ║
-    ║   Versão: 1.0.0                    Modo: Somente Leitura     ║
+    ║   Versão: {__version__}                    Modo: Somente Leitura     ║
     ║                                                              ║
     ╚══════════════════════════════════════════════════════════════╝
     """
@@ -96,8 +96,8 @@ def check_requirements():
     logger = logging.getLogger(__name__)
     
     # Verifica Python version
-    if sys.version_info < (3, 8):
-        logger.error("Python 3.8+ é necessário")
+    if sys.version_info < (3, 10):
+        logger.error("Python 3.10+ é necessário")
         return False
     
     # Verifica diretórios graváveis
@@ -144,7 +144,7 @@ Exemplos:
     parser.add_argument(
         '--version', 
         action='version', 
-        version='%(prog)s 1.0.0'
+        version=f'%(prog)s {__version__}'
     )
     
     # O serviço é restrito a localhost para não expor a interface web na rede.
@@ -176,8 +176,14 @@ Exemplos:
         action='store_true',
         help='Força a abertura no navegador padrão em vez do WebView nativo'
     )
+    parser.add_argument('--choose-folder', action='store_true', help=argparse.SUPPRESS)
     
     args = parser.parse_args()
+    if args.choose_folder:
+        print(choose_folder())
+        return
+    if not 1 <= args.port <= 65535:
+        parser.error('--port deve estar entre 1 e 65535')
     
     # Setup
     logger = setup_logging()

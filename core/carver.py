@@ -14,6 +14,8 @@ from datetime import datetime
 import threading
 
 from .scanner import DiskScanner, ScanResult
+from .formats import JPEGParser, MP3Parser, MP4MOVParser, PDFParser, PNGParser, SQLiteParser, WAVParser, ZIPOpenXMLParser
+from .io import BytesMediaReader
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +112,7 @@ class FileCarver:
         
         # Gera nome de arquivo se não fornecido
         if not output_filename:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
             output_filename = f"recovered_{timestamp}_{scan_result.offset}.{scan_result.extension}"
         
         output_path = self.output_dir / output_filename
@@ -120,19 +122,25 @@ class FileCarver:
             output_path = output_path.with_suffix(f".{scan_result.extension}")
 
         # ── Modo pasta: copia arquivo diretamente do caminho original ─────────
-        original_path = (scan_result.metadata or {}).get('original_path')
-        if original_path and os.path.isfile(original_path):
+        metadata = scan_result.metadata or {}
+        original_path = metadata.get('original_path')
+        discovery = metadata.get('discovery_method') or metadata.get('scan_source')
+        if original_path and discovery in (None, 'filesystem_walk'):
             try:
-                import shutil
-                self.output_dir.mkdir(parents=True, exist_ok=True)  # Garante caminho de escape
-                shutil.copy2(original_path, output_path)
-                with open(output_path, 'rb') as copied_file:
-                    data = copied_file.read()
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                md5 = hashlib.md5()
+                sha256 = hashlib.sha256()
+                bytes_read = 0
+                with open(original_path, 'rb') as source, open(output_path, 'xb') as target:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                        target.write(chunk)
+                        md5.update(chunk)
+                        sha256.update(chunk)
+                        bytes_read += len(chunk)
 
-                md5_val     = hashlib.md5(data).hexdigest()
-                sha256_val  = hashlib.sha256(data).hexdigest()
-                bytes_read  = len(data)
-                v_status    = self._verify_file_integrity(data, scan_result.extension) if len(data) <= 10 * 1024 * 1024 else 'unknown'
+                v_status = 'unknown'
+                if verify and bytes_read <= 10 * 1024 * 1024:
+                    v_status = self._verify_file_integrity(output_path.read_bytes(), scan_result.extension)
                 self.stats['files_processed'] += 1
                 self.stats['files_success']   += 1
                 self.stats['bytes_recovered'] += bytes_read
@@ -143,8 +151,8 @@ class FileCarver:
                     recovered_path=str(output_path),
                     original_size=scan_result.size,
                     recovered_size=bytes_read,
-                    hash_md5=md5_val,
-                    hash_sha256=sha256_val,
+                    hash_md5=md5.hexdigest(),
+                    hash_sha256=sha256.hexdigest(),
                     verification_status=v_status,
                 )
             except (PermissionError, OSError) as e:
@@ -159,24 +167,26 @@ class FileCarver:
                     recovered_size=0,
                     hash_md5=None,
                     hash_sha256=None,
-                    error_message=f"Sem permissão para copiar: {os.path.basename(original_path)}",
+                    error_message=str(e),
                 )
 
         resident_data_b64 = (scan_result.metadata or {}).get('resident_data_b64')
         if resident_data_b64:
             return self._carve_resident_data(scan_result, output_path, resident_data_b64, verify)
 
-        data_runs = (scan_result.metadata or {}).get('data_runs')
+        source_extents = (scan_result.metadata or {}).get('source_extents')
         source_device = (scan_result.metadata or {}).get('source_device')
+        if source_extents and source_device:
+            return self._carve_from_source_extents(scan_result, output_path, source_device, source_extents, verify)
+
+        data_runs = (scan_result.metadata or {}).get('data_runs')
         cluster_size = int((scan_result.metadata or {}).get('cluster_size') or 0)
         if data_runs and source_device and cluster_size > 0:
             return self._carve_from_data_runs(scan_result, output_path, source_device, data_runs, cluster_size, verify)
         
         try:
             # ── Modo raw device: abre drive e lê bytes no offset ───────────────
-            with open(drive_path, 'rb') as drive:
-                # Posiciona no offset
-                drive.seek(scan_result.offset)
+            with self._open_source_for_carving(drive_path) as drive:
                 
                 # Lê os dados em chunks para não estourar a RAM
                 bytes_read = 0
@@ -189,14 +199,14 @@ class FileCarver:
                 
                 self.output_dir.mkdir(parents=True, exist_ok=True)  # Garante destino
                 
-                with open(output_path, 'wb') as out_f:
+                with open(output_path, 'xb') as out_f:
                     while bytes_read < scan_result.size:
                         if self._stop_event.is_set():
                             raise Exception("Operação cancelada pelo usuário")
                         self._check_pause()
                         
                         chunk_to_read = min(CARVER_CHUNK_SIZE, scan_result.size - bytes_read)
-                        chunk = drive.read(chunk_to_read)
+                        chunk = DiskScanner._aligned_read(drive, scan_result.offset + bytes_read, chunk_to_read)
                         
                         if not chunk:
                             break
@@ -289,7 +299,7 @@ class FileCarver:
         try:
             data = base64.b64decode(resident_data_b64.encode('ascii'))
             self.output_dir.mkdir(parents=True, exist_ok=True)
-            with open(output_path, 'wb') as out_f:
+            with open(output_path, 'xb') as out_f:
                 out_f.write(data)
 
             md5_val = hashlib.md5(data).hexdigest()
@@ -310,6 +320,93 @@ class FileCarver:
             )
         except Exception as exc:
             logger.error("Erro ao reconstruir resident data NTFS: %s", exc)
+            self.stats['files_processed'] += 1
+            self.stats['files_failed'] += 1
+            return CarveResult(
+                success=False,
+                source_offset=scan_result.offset,
+                recovered_path=None,
+                original_size=scan_result.size,
+                recovered_size=0,
+                hash_md5=None,
+                hash_sha256=None,
+                error_message=str(exc),
+            )
+
+    def _carve_from_source_extents(
+        self,
+        scan_result: ScanResult,
+        output_path: Path,
+        source_device: str,
+        source_extents: List[Dict],
+        verify: bool,
+    ) -> CarveResult:
+        bytes_read = 0
+        md5 = hashlib.md5()
+        sha256 = hashlib.sha256()
+        header_data = b""
+        has_header = False
+
+        try:
+            self.output_dir.mkdir(parents=True, exist_ok=True)
+            with self._open_source_for_carving(source_device) as drive, open(output_path, 'xb') as out_f:
+                for extent in source_extents:
+                    if self._stop_event.is_set():
+                        raise Exception("Operação cancelada pelo usuário")
+                    self._check_pause()
+
+                    offset = int(extent.get('offset') or 0)
+                    length = int(extent.get('length') or 0)
+                    if length <= 0:
+                        continue
+
+                    remaining = max(scan_result.size - bytes_read, 0)
+                    if remaining <= 0:
+                        break
+                    bytes_to_consume = min(length, remaining)
+
+                    drive.seek(offset)
+                    remaining_in_extent = bytes_to_consume
+                    while remaining_in_extent > 0:
+                        chunk = drive.read(min(CARVER_CHUNK_SIZE, remaining_in_extent))
+                        if not chunk:
+                            break
+                        out_f.write(chunk)
+                        md5.update(chunk)
+                        sha256.update(chunk)
+                        if not has_header:
+                            header_data = chunk[:1024]
+                            has_header = True
+                        bytes_read += len(chunk)
+                        remaining_in_extent -= len(chunk)
+
+                if bytes_read == 0:
+                    output_path.unlink(missing_ok=True)
+                    raise IOError("Nenhum dado lido a partir dos extents.")
+
+            verification_status = 'unknown'
+            if verify and has_header:
+                if bytes_read <= 10 * 1024 * 1024:
+                    with open(output_path, 'rb') as recovered:
+                        verification_status = self._verify_file_integrity(recovered.read(), scan_result.extension)
+                else:
+                    verification_status = self._verify_generic(header_data, scan_result.extension)
+
+            self.stats['files_processed'] += 1
+            self.stats['files_success'] += 1
+            self.stats['bytes_recovered'] += bytes_read
+            return CarveResult(
+                success=True,
+                source_offset=scan_result.offset,
+                recovered_path=str(output_path),
+                original_size=scan_result.size,
+                recovered_size=bytes_read,
+                hash_md5=md5.hexdigest(),
+                hash_sha256=sha256.hexdigest(),
+                verification_status=verification_status,
+            )
+        except Exception as exc:
+            logger.error("Erro ao recuperar arquivo por extents: %s", exc)
             self.stats['files_processed'] += 1
             self.stats['files_failed'] += 1
             return CarveResult(
@@ -351,7 +448,7 @@ class FileCarver:
 
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
-            with self._open_source_for_carving(source_device) as drive, open(output_path, 'wb') as out_f:
+            with self._open_source_for_carving(source_device) as drive, open(output_path, 'xb') as out_f:
                 for run in data_runs:
                     if self._stop_event.is_set():
                         raise Exception("Operação cancelada pelo usuário")
@@ -465,12 +562,12 @@ class FileCarver:
             self._check_pause()
             
             # Gera nome único
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
             filename = f"{i+1:04d}_{scan_result.file_type.replace(' ', '_')}_{timestamp}.{scan_result.extension}"
             
             # Cria subdiretório por tipo
             type_dir = self.output_dir / scan_result.extension
-            type_dir.mkdir(exist_ok=True)
+            type_dir.mkdir(parents=True, exist_ok=True)
             
             output_path = type_dir / filename
             
@@ -509,6 +606,9 @@ class FileCarver:
             'mp4': self._verify_mp4,
             'mp3': self._verify_mp3,
             'wav': self._verify_wav,
+            'sqlite': self._verify_sqlite,
+            'sqlite3': self._verify_sqlite,
+            'db': self._verify_sqlite,
             'docx': self._verify_office_openxml,
             'xlsx': self._verify_office_openxml,
             'pptx': self._verify_office_openxml,
@@ -523,59 +623,21 @@ class FileCarver:
     
     def _verify_jpg(self, data: bytes) -> str:
         """Verifica integridade de JPEG"""
-        if len(data) < 10:
-            return 'corrupted'
-        
-        # Verifica SOI e EOI markers
-        has_soi = data[:2] == b'\xff\xd8'
-        has_eoi = data[-2:] == b'\xff\xd9'
-        
-        if has_soi and has_eoi:
-            # Verifica estrutura básica
-            try:
-                i = 2
-                while i < len(data) - 2:
-                    if data[i] == 0xFF:
-                        marker = data[i + 1]
-                        if marker == 0xD9:  # EOI
-                            return 'verified'
-                        elif marker in [0xD8, 0x00]:
-                            i += 2
-                        elif marker in [0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7]:
-                            i += 2
-                        elif marker in [0x01, 0xFE]:
-                            i += 2
-                        elif 0xD9 < marker <= 0xFE:
-                            i += 2
-                        else:
-                            length = (data[i + 2] << 8) | data[i + 3]
-                            i += 2 + length
-                    else:
-                        i += 1
-                return 'partial' if has_soi else 'corrupted'
-            except Exception:
-                return 'partial' if has_soi else 'corrupted'
-        elif has_soi:
+        validation = JPEGParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
+            return 'verified'
+        if validation.status == 'partial':
             return 'partial'
-        else:
-            return 'corrupted'
+        return 'corrupted'
     
     def _verify_png(self, data: bytes) -> str:
         """Verifica integridade de PNG"""
-        if len(data) < 24:
-            return 'corrupted'
-        
-        # Verifica assinatura
-        valid_header = data[:8] == b'\x89PNG\r\n\x1a\n'
-        # Verifica IEND
-        valid_footer = data[-8:-4] == b'IEND' or b'IEND' in data[-20:]
-        
-        if valid_header and valid_footer:
+        validation = PNGParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
             return 'verified'
-        elif valid_header:
+        if validation.status == 'partial':
             return 'partial'
-        else:
-            return 'corrupted'
+        return 'corrupted'
     
     def _verify_gif(self, data: bytes) -> str:
         """Verifica integridade de GIF"""
@@ -594,74 +656,57 @@ class FileCarver:
     
     def _verify_pdf(self, data: bytes) -> str:
         """Verifica integridade de PDF"""
-        if len(data) < 10:
-            return 'corrupted'
-        
-        valid_header = data[:4] == b'%PDF'
-        valid_footer = b'%%EOF' in data[-20:]
-        
-        if valid_header and valid_footer:
+        validation = PDFParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
             return 'verified'
-        elif valid_header:
+        if validation.status == 'partial':
             return 'partial'
-        else:
-            return 'corrupted'
+        return 'corrupted'
     
     def _verify_zip(self, data: bytes) -> str:
         """Verifica integridade de ZIP"""
-        if len(data) < 22:
-            return 'corrupted'
-        
-        valid_header = data[:4] == b'PK\x03\x04'
-        valid_footer = data[-22:-18] == b'PK\x05\x06' or b'PK\x05\x06' in data[-100:]
-        
-        if valid_header and valid_footer:
+        validation = ZIPOpenXMLParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
             return 'verified'
-        elif valid_header:
+        if validation.status == 'partial':
             return 'partial'
-        else:
-            return 'corrupted'
+        return 'corrupted'
     
     def _verify_mp4(self, data: bytes) -> str:
         """Verifica integridade de MP4"""
-        if len(data) < 16:
-            return 'corrupted'
-        
-        # Verifica ftyp box
-        has_ftyp = b'ftyp' in data[:100]
-        
-        if has_ftyp and len(data) > 1000:
+        validation = MP4MOVParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
             return 'verified'
-        elif has_ftyp:
+        if validation.status == 'partial':
             return 'partial'
-        else:
-            return 'corrupted'
+        return 'corrupted'
     
     def _verify_mp3(self, data: bytes) -> str:
         """Verifica integridade de MP3"""
-        if len(data) < 10:
-            return 'corrupted'
-        
-        # Verifica ID3 ou frame sync
-        has_id3 = data[:3] == b'ID3'
-        has_frame = data[0] == 0xFF and (data[1] & 0xE0) == 0xE0
-        
-        if has_id3 or has_frame:
-            return 'verified' if len(data) > 10000 else 'partial'
-        else:
-            return 'corrupted'
+        validation = MP3Parser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
+            return 'verified'
+        if validation.status == 'partial':
+            return 'partial'
+        return 'corrupted'
+
+    def _verify_sqlite(self, data: bytes) -> str:
+        """Verifica integridade de SQLite."""
+        validation = SQLiteParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
+            return 'verified'
+        if validation.status == 'partial':
+            return 'partial'
+        return 'corrupted'
     
     def _verify_wav(self, data: bytes) -> str:
         """Verifica integridade de WAV"""
-        if len(data) < 44:
-            return 'corrupted'
-        
-        valid_header = data[:4] == b'RIFF' and data[8:12] == b'WAVE'
-        
-        if valid_header:
+        validation = WAVParser().validate(BytesMediaReader(data), 0, len(data))
+        if validation.status == 'valid':
             return 'verified'
-        else:
-            return 'corrupted'
+        if validation.status == 'partial':
+            return 'partial'
+        return 'corrupted'
     
     def _verify_office_openxml(self, data: bytes) -> str:
         """Verifica integridade de documentos Office OpenXML"""
@@ -706,7 +751,7 @@ class FileCarver:
     def generate_report(self, results: List[CarveResult], output_file: Optional[str] = None) -> str:
         """Gera relatório de recuperação"""
         if not output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
             output_file = self.output_dir / f"recovery_report_{timestamp}.txt"
         
         lines = [

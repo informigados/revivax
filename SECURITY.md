@@ -15,17 +15,15 @@ Security-sensitive areas include:
 
 ## ✅ Supported Versions
 
-The project currently supports security fixes for the latest state of the `main` branch and the latest packaged release, when available.
-
-Older snapshots, forks, or private modifications are not guaranteed to receive fixes.
+Security fixes target the latest release, **1.1.0**, and the `main` branch.
 
 ## 📣 Reporting a Vulnerability
 
 If you believe you found a security issue:
 
 1. Do **not** publish exploit details in a public issue.
-2. Prefer a private GitHub security report if the repository has private reporting enabled.
-3. If private reporting is not available, contact the maintainers through their GitHub profiles and include:
+2. Use [GitHub private vulnerability reporting](https://github.com/informigados/revivax/security/advisories/new) when available.
+3. If private reporting is unavailable, use a private contact method listed by the maintainers and include:
    - a clear description of the issue,
    - affected files or routes,
    - reproduction steps,
@@ -46,7 +44,7 @@ Please include as much of the following as possible:
 - whether the issue occurs in source mode or packaged `.exe` mode,
 - whether administrator privileges are required,
 - exact request payload or local input used,
-- logs or screenshots if relevant,
+- redacted logs or screenshots if relevant,
 - whether the issue impacts confidentiality, integrity, or availability.
 
 ## 🚫 Please Avoid Public Disclosure For
@@ -60,13 +58,13 @@ Please include as much of the following as possible:
 
 ## 🛡️ Current Security Design
 
-RevivaX currently relies on the following security assumptions and controls:
+RevivaX assumes the Windows account and machine running it are trusted. The dashboard can perform administrative operations when started with elevated privileges.
 
-- the web interface binds to `127.0.0.1`,
-- source disk scanning is intended to be read-only,
-- output paths are validated before recovery writes,
-- device identifiers are sanitized in SMART endpoints,
-- protected system directories are rejected as recovery targets.
+- The web server binds to `127.0.0.1` and accepts loopback hostnames.
+- Scan and imaging operations open source devices for reading.
+- Recovery and imaging check destinations for protected directories and detectable overlap with the source.
+- The SMART API validates device identifiers.
+- Logs, manifests, and exported results can contain local paths or filenames. Redact those details before sharing.
 
 ## ⚠️ Out of Scope
 

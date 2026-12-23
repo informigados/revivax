@@ -15,7 +15,7 @@ Security-sensitive areas include:
 
 ## ✅ Supported Versions
 
-Security fixes target the latest release, **1.1.0**, and the `main` branch.
+Security fixes target the latest release, **1.1.1**, and the `main` branch. If you installed 1.1.0, upgrade to [1.1.1](https://github.com/informigados/revivax/releases/tag/v1.1.1) for the path validation fixes.
 
 ## 📣 Reporting a Vulnerability
 
@@ -62,7 +62,8 @@ RevivaX assumes the Windows account and machine running it are trusted. The dash
 
 - The web server binds to `127.0.0.1` and accepts loopback hostnames.
 - Scan and imaging operations open source devices for reading.
-- Recovery and imaging check destinations for protected directories and detectable overlap with the source.
+- Recovery and imaging validate local Windows volumes and check resolved destinations for protected directories and detectable overlap with the source.
+- Recovered files are confined to the selected output folder, including its format subdirectories.
 - The SMART API validates device identifiers.
 - Logs, manifests, and exported results can contain local paths or filenames. Redact those details before sharing.
 

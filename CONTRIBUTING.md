@@ -84,6 +84,8 @@ If your change touches launch/startup behavior, also verify:
 
 Use synthetic sample files or disk images for recovery tests. For UI changes, check English and the default Brazilian Portuguese on desktop and narrow screens. For packaging changes, smoke-test the generated executable and the native folder picker.
 
+For path changes, test local drives, resolved destinations, protected directories, and output paths outside the selected recovery folder. Check the CodeQL results for the release commit.
+
 ## 📝 Pull Request Guidance
 
 When opening a PR:

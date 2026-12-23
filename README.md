@@ -117,7 +117,7 @@ Optional:
 
 ## ▶️ Quick Start
 
-Download the Windows installer from the [v1.1.0 release](https://github.com/informigados/revivax/releases/tag/v1.1.0). Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and enter a **Recovery destination** before extracting them.
+Download the Windows installer from the [v1.1.1 release](https://github.com/informigados/revivax/releases/tag/v1.1.1). If you installed 1.1.0, close RevivaX and run the new installer to get the path validation fixes. Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and enter a **Recovery destination** before extracting them.
 
 Use a different physical drive for disk images and recovered files when working from a physical source. Recovery depends on how much data remains readable. Overwrites, SSD TRIM, encryption, and fragmentation can reduce the chance of success. Filesystem metadata parsing for FAT32 and exFAT requires the image to start at the volume boot sector.
 
@@ -239,6 +239,12 @@ revivax/
 Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
 
 ## 📝 Changelog
+
+### 1.1.1
+
+- Validate scan sources and output paths against local Windows volumes and check the resolved location before writing.
+- Keep recovered files within the selected destination, including when output subdirectories redirect elsewhere.
+- Accept eligible Windows drive letters as sources for disk imaging.
 
 ### 1.1.0
 

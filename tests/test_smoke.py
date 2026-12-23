@@ -1769,3 +1769,51 @@ def test_api_mutations_require_local_browser_origin():
         response = client.post("/api/scan/reset", json={}, headers={"Origin": "https://example.com"})
         assert response.status_code == 403
         assert client.get("/", headers={"Host": "example.com"}).status_code == 400
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows volume policy')
+def test_local_path_uses_resolved_location_for_destination_policy(tmp_path, monkeypatch):
+    protected = tmp_path / 'system'
+    protected.mkdir()
+    alias = tmp_path / 'alias'
+    actual = protected / 'output'
+    monkeypatch.setenv('WINDIR', str(protected))
+    realpath = webapp.os.path.realpath
+
+    def resolve(path, *args, **kwargs):
+        if Path(path) == alias:
+            return str(actual)
+        return realpath(path, *args, **kwargs)
+
+    monkeypatch.setattr(webapp.os.path, 'realpath', resolve)
+    validated = Path(webapp._normalize_local_path(str(alias)))
+    assert validated == actual
+    assert webapp._is_restricted_output_dir(validated)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows volume policy')
+def test_imaging_accepts_a_validated_volume_letter(tmp_path, monkeypatch):
+    target_drive = tmp_path.drive
+    raw_source = 'Z:' if target_drive != 'Z:' else 'Y:'
+    monkeypatch.setattr(webapp, '_windows_local_roots', lambda: (raw_source + '\\', target_drive + '\\'))
+    started = []
+    monkeypatch.setattr(webapp, 'image_progress', dict(webapp.image_progress))
+    monkeypatch.setattr(webapp, '_start_operation', lambda name, worker: started.append(name))
+    manager = recovery_module.RecoveryManager(
+        output_dir=str(tmp_path / 'recovered'), logs_dir=str(tmp_path / 'logs')
+    )
+    monkeypatch.setattr(webapp, 'recovery_manager', manager)
+
+    with webapp.app.test_client() as client:
+        response = client.post('/api/image/create', json={
+            'source': raw_source, 'image_path': str(tmp_path / 'images' / 'source.img')
+        })
+
+    assert response.status_code == 200
+    assert started == ['imaging']
+
+
+def test_local_path_rejects_empty_and_non_string_input():
+    for value in (None, 1, ' ', 'invalid\0path'):
+        with pytest.raises(ValueError):
+            webapp._normalize_local_path(value)

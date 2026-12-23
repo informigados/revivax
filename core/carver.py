@@ -554,6 +554,7 @@ class FileCarver:
         self.stats['start_time'] = datetime.now()
         self._stop_event.clear()
         self._pause_event.set()
+        output_root = self.output_dir.resolve()
         
         for i, scan_result in enumerate(scan_results):
             if self._stop_event.is_set():
@@ -566,7 +567,9 @@ class FileCarver:
             filename = f"{i+1:04d}_{scan_result.file_type.replace(' ', '_')}_{timestamp}.{scan_result.extension}"
             
             # Cria subdiretório por tipo
-            type_dir = self.output_dir / scan_result.extension
+            type_dir = (output_root / scan_result.extension).resolve()
+            if not type_dir.is_relative_to(output_root):
+                raise ValueError("O subdiretório de recuperação está fora do destino selecionado")
             type_dir.mkdir(parents=True, exist_ok=True)
             
             output_path = type_dir / filename

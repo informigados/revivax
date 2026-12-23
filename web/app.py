@@ -13,7 +13,8 @@ import logging
 import subprocess as sp
 import threading
 import time
-from pathlib import Path
+from string import ascii_uppercase
+from pathlib import Path, PureWindowsPath
 from datetime import datetime
 from functools import wraps
 from typing import Dict, List, Optional
@@ -464,85 +465,89 @@ def _safe_child_str_path(root: Path, leaf_name: str) -> Optional[str]:
         return None
 
 
-def _normalize_scan_target_input(raw_path: str) -> str:
-    candidate = (raw_path or '').strip()
-    if not candidate:
-        raise ValueError("missing target")
+def _windows_local_roots() -> tuple[str, ...]:
+    from ctypes import windll
 
+    kernel = windll.kernel32
+    available = kernel.GetLogicalDrives()
+    roots = (f'{letter}:\\' for index, letter in enumerate(ascii_uppercase) if available & (1 << index))
+    # Removable, fixed, optical and RAM drives. GetDriveTypeW identifies mapped shares separately.
+    local = tuple(root for root in roots if kernel.GetDriveTypeW(root) in (2, 3, 5, 6))
+    return local + tuple(root.lower() for root in local)
+
+
+def _windows_physical_devices() -> set[str]:
+    from ctypes import create_unicode_buffer, get_last_error, WinDLL
+
+    kernel = WinDLL('kernel32', use_last_error=True)
+    for size in (16384, 65536, 262144):
+        buffer = create_unicode_buffer(size)
+        count = kernel.QueryDosDeviceW(None, buffer, size)
+        if count:
+            return {
+                '\\\\.\\' + device.upper()
+                for device in buffer[:count].split('\0')
+                if re.fullmatch(r'PhysicalDrive[0-9]+', device, re.IGNORECASE)
+            }
+        if get_last_error() != 122:  # ERROR_INSUFFICIENT_BUFFER
+            break
+    return set()
+
+
+def _path_input(value: object) -> str:
+    if not isinstance(value, str) or '\0' in value or not value.strip():
+        raise ValueError("a local path is required")
+    return value.strip()
+
+
+def _windows_path_has_special_components(path: str) -> bool:
+    is_reserved = getattr(os.path, 'isreserved', None)
+    return any(
+        part.endswith((' ', '.')) or re.search(r'[<>:"|?*\x00-\x1f]', part)
+        or (is_reserved(part) if is_reserved else PureWindowsPath(part).is_reserved())
+        for part in path[3:].split('\\')
+        if part not in ('', '.', '..')
+    )
+
+
+def _normalize_local_path(value: object) -> str:
+    candidate = _path_input(value)
+    try:
+        if os.name == 'nt':
+            candidate = candidate.replace('/', '\\')
+            local_roots = _windows_local_roots()
+            if not candidate.startswith(local_roots) or _windows_path_has_special_components(candidate):
+                raise ValueError("path must be on a local Windows volume")
+            # Resolve aliases and links before authorizing the location actually used.
+            resolved = os.path.realpath(candidate)
+            if resolved.startswith(local_roots) and not _windows_path_has_special_components(resolved):
+                return resolved
+        else:
+            if not candidate.startswith('/'):
+                raise ValueError("path must be absolute")
+            resolved = os.path.realpath(candidate)
+            if resolved.startswith('/'):
+                return resolved
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("unable to resolve path") from exc
+    raise ValueError("path must remain on a local volume")
+
+
+def _normalize_scan_target_input(raw_path: object) -> str:
+    candidate = _path_input(raw_path)
     if os.name == 'nt':
-        normalized = candidate.replace('/', '\\')
-        if WINDOWS_RAW_DEVICE_RE.fullmatch(normalized):
-            return normalized.upper()
-        if WINDOWS_DRIVE_RE.fullmatch(normalized):
-            return normalized[:2].upper()
-        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized):
-            raise ValueError("scan target must be an absolute local path")
-        expanded = os.path.expanduser(normalized)
-        absolute = os.path.abspath(expanded)
-        normalized_absolute = os.path.normpath(absolute)
-        if normalized_absolute.startswith('\\\\'):
-            raise ValueError("unc path not allowed")
-        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized_absolute):
-            raise ValueError("scan target must remain an absolute local path")
-        return normalized_absolute
-
-    expanded = os.path.expanduser(candidate)
-    absolute = os.path.abspath(expanded)
-    normalized_absolute = os.path.normpath(absolute)
-    if not normalized_absolute.startswith('/'):
-        raise ValueError("scan target must be an absolute path")
-    return normalized_absolute
-
-
-def _normalize_output_dir_input(raw_path: str) -> Path:
-    candidate = (raw_path or '').strip()
-    if not candidate:
-        raise ValueError("missing output dir")
-    if os.name == 'nt':
-        normalized = candidate.replace('/', '\\')
-        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized):
-            raise ValueError("output dir must be an absolute local path")
-        absolute = os.path.abspath(os.path.expanduser(normalized))
-        normalized_absolute = os.path.normpath(absolute)
-        if normalized_absolute.startswith('\\\\'):
-            raise ValueError("unc path not allowed")
-        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized_absolute):
-            raise ValueError("output dir must remain an absolute local path")
-        return _resolve_path_safe(Path(normalized_absolute))
-
-    absolute = os.path.abspath(os.path.expanduser(candidate))
-    normalized_absolute = os.path.normpath(absolute)
-    if not normalized_absolute.startswith('/'):
-        raise ValueError("output dir must be an absolute path")
-
-    resolved = _resolve_path_safe(Path(normalized_absolute))
-    if os.name == 'nt' and str(resolved).startswith('\\\\'):
-        raise ValueError("unc path not allowed")
-    return resolved
-
-
-def _normalize_image_path_input(raw_path: str) -> Path:
-    candidate = (raw_path or '').strip()
-    if not candidate:
-        raise ValueError("missing image path")
-
-    if os.name == 'nt':
-        normalized = candidate.replace('/', '\\')
-        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized):
-            raise ValueError("image path must be an absolute local path")
-        absolute = os.path.abspath(os.path.expanduser(normalized))
-        normalized_absolute = os.path.normpath(absolute)
-        if normalized_absolute.startswith('\\\\'):
-            raise ValueError("unc path not allowed")
-        if not WINDOWS_ROOTED_PATH_RE.fullmatch(normalized_absolute):
-            raise ValueError("image path must remain an absolute local path")
-        return _resolve_path_safe(Path(normalized_absolute))
-
-    absolute = os.path.abspath(os.path.expanduser(candidate))
-    normalized_absolute = os.path.normpath(absolute)
-    if not normalized_absolute.startswith('/'):
-        raise ValueError("image path must be an absolute path")
-    return _resolve_path_safe(Path(normalized_absolute))
+        windows_path = candidate.replace('/', '\\')
+        if WINDOWS_RAW_DEVICE_RE.fullmatch(windows_path):
+            for device in _windows_physical_devices():
+                if windows_path.upper() == device:
+                    return device
+            raise ValueError("physical drive is unavailable")
+        if WINDOWS_DRIVE_RE.fullmatch(windows_path):
+            for root in _windows_local_roots():
+                if windows_path[:2].upper() == root[:2]:
+                    return root[:2]
+            raise ValueError("volume is unavailable")
+    return _normalize_local_path(candidate)
 
 
 def _reset_progress() -> None:
@@ -575,21 +580,9 @@ def _extract_progress_metrics(message: str) -> Dict[str, int]:
     return metrics
 
 
-def _path_is_within(path: Path, root: Path) -> bool:
-    try:
-        path.resolve().relative_to(root.resolve())
-        return True
-    except (OSError, RuntimeError, ValueError):
-        return False
-
-
 def _is_restricted_output_dir(path: Path) -> bool:
-    resolved = path.resolve()
 
     if os.name == 'nt':
-        if str(resolved).startswith('\\\\'):
-            return True
-
         protected_roots = []
         for env_name in ('WINDIR', 'SYSTEMROOT', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMDATA'):
             value = os.environ.get(env_name)
@@ -614,21 +607,24 @@ def _is_restricted_output_dir(path: Path) -> bool:
                 Path(localappdata) / 'Packages',
             ])
 
-        return any(_path_is_within(resolved, root) for root in protected_roots)
+        return any(path.is_relative_to(Path(os.path.realpath(root))) for root in protected_roots)
 
     return (
-        str(resolved) == '/'
-        or any(_path_is_within(resolved, Path(root)) for root in ('/etc', '/bin', '/usr', '/var', '/boot', '/root'))
+        path == Path('/')
+        or any(
+            path.is_relative_to(Path(os.path.realpath(root)))
+            for root in ('/etc', '/bin', '/usr', '/var', '/boot', '/root', '/dev', '/proc', '/sys')
+        )
     )
 
 
 def _destination_is_source(source: str, destination: Path, *, raw_volume: bool = False) -> bool:
-    if os.path.isdir(source) and _path_is_within(destination, Path(source)):
+    if destination.is_relative_to(Path(source)):
         return True
     if os.name != 'nt':
         return False
 
-    target_drive = destination.resolve().drive
+    target_drive = destination.drive
     physical_disk = WINDOWS_RAW_DEVICE_RE.fullmatch(source)
     if physical_disk:
         if not WINDOWS_DRIVE_RE.fullmatch(target_drive):
@@ -645,7 +641,7 @@ def _destination_is_source(source: str, destination: Path, *, raw_volume: bool =
         return not disks or int(source.rsplit('DRIVE', 1)[1]) in disks
 
     if raw_volume or WINDOWS_DRIVE_RE.fullmatch(source):
-        source_drive = Path(source).resolve().drive if raw_volume else source[:2]
+        source_drive = Path(source).drive if raw_volume else source[:2]
         return source_drive.casefold() == target_drive.casefold()
     return False
 
@@ -791,8 +787,8 @@ def create_forensic_image():
     """Cria uma imagem .img read-only da origem informada."""
     try:
         data = request.get_json(force=True, silent=True) or {}
-        source = (data.get('source') or data.get('drive') or '').strip()
-        image_path_raw = (data.get('image_path') or '').strip()
+        source = data.get('source') or data.get('drive')
+        image_path_raw = data.get('image_path')
         image_lang = _get_request_lang()
         image_job_id = datetime.now().strftime("img_%Y%m%d_%H%M%S_%f")
 
@@ -805,11 +801,14 @@ def create_forensic_image():
             source = _normalize_scan_target_input(source)
         except ValueError:
             return _json_response({'success': False, 'error': _api_t('image.invalid_source', lang=image_lang)}, 400, no_store=True)
-        if os.path.isdir(source):
+        is_windows_device = os.name == 'nt' and (
+            WINDOWS_DRIVE_RE.fullmatch(source) or WINDOWS_RAW_DEVICE_RE.fullmatch(source)
+        )
+        if not is_windows_device and os.path.isdir(source):
             return _json_response({'success': False, 'error': _api_t('image.invalid_source', lang=image_lang)}, 400, no_store=True)
 
         try:
-            image_path = _normalize_image_path_input(image_path_raw)
+            image_path = Path(_normalize_local_path(image_path_raw))
         except ValueError:
             return _json_response({'success': False, 'error': _api_t('image.invalid_output', lang=image_lang)}, 400, no_store=True)
 
@@ -888,7 +887,7 @@ def start_scan():
     """Inicia varredura de disco em uma thread dedicada."""
     try:
         data       = request.get_json(force=True, silent=True) or {}
-        drive_path = (data.get('drive') or '').strip()
+        drive_path = data.get('drive')
         requested_mode = data.get('mode', 'quick')
         file_types = data.get('file_types') or None
         scan_lang  = _get_request_lang()
@@ -1147,20 +1146,21 @@ def start_recovery():
             return jsonify({'success': False, 'error': _api_t('recover.no_selection', lang=recover_lang)}), 400
         selected = [job.scan_results[i] for i in dict.fromkeys(indices)]
         previous_output = recovery_manager.carver.output_dir
-        out = previous_output
+        try:
+            out = Path(_normalize_local_path(str(previous_output) if output_dir is None else output_dir))
+        except ValueError:
+            return jsonify({'success': False, 'error': _api_t('recover.invalid_output_dir', lang=recover_lang)}), 400
 
-        if output_dir:
-            try:
-                out = _normalize_output_dir_input(output_dir)
-            except ValueError:
-                return jsonify({'success': False, 'error': _api_t('recover.invalid_output_dir', lang=recover_lang)}), 400
-
-            if _is_restricted_output_dir(out):
-                error_key = 'recover.protected_output_dir' if os.name == 'nt' else 'recover.restricted_output_dir'
-                return jsonify({'success': False, 'error': _api_t(error_key, lang=recover_lang)}), 403
+        if _is_restricted_output_dir(out):
+            error_key = 'recover.protected_output_dir' if os.name == 'nt' else 'recover.restricted_output_dir'
+            return jsonify({'success': False, 'error': _api_t(error_key, lang=recover_lang)}), 403
 
         raw_volume = (job.stats or {}).get('scan_context', {}).get('strategy') == 'ntfs_mft'
-        if _destination_is_source(job.drive_path, out, raw_volume=raw_volume):
+        try:
+            source = _normalize_scan_target_input(job.drive_path)
+        except ValueError:
+            return _json_response({'success': False, 'error': _api_t('scan.invalid_target')}, 400)
+        if _destination_is_source(source, out, raw_volume=raw_volume):
             return _json_response({'success': False, 'error': _api_t('common.source_destination')}, 400)
 
         recovery_manager.set_callbacks(None)
@@ -1171,7 +1171,7 @@ def start_recovery():
         def _do_recovery():
             recovery_manager.carver.output_dir = out
             try:
-                results = recovery_manager.carve_selected(job.drive_path, selected)
+                results = recovery_manager.carve_selected(source, selected)
                 job.carve_results = results
                 n = len([r for r in results if r.success])
                 logger.info("Recuperação concluída: %d arquivo(s) recuperado(s).", n)
@@ -1242,7 +1242,7 @@ def get_recovery_estimate():
     """Calcula estimativa de recuperabilidade para um drive."""
     try:
         data       = request.get_json(force=True, silent=True) or {}
-        drive_path = (data.get('drive') or '').strip()
+        drive_path = data.get('drive')
         if not drive_path:
             return jsonify({'success': False, 'error': _api_t('estimate.drive_missing')}), 400
         try:

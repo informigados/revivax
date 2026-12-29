@@ -10,6 +10,7 @@ import subprocess as sp
 import tempfile
 import threading
 import time
+from contextlib import ExitStack
 from string import ascii_uppercase
 from pathlib import Path, PureWindowsPath
 from datetime import datetime
@@ -1293,18 +1294,15 @@ def delete_log():
 
 
 def _remove_log_file(path: Path) -> None:
-    for handler in logging.getLogger().handlers:
-        if isinstance(handler, logging.FileHandler) and Path(handler.baseFilename) == path:
-            handler.acquire()
-            try:
+    handlers = logging.getLogger().handlers + logging.getLogger('core.recovery').handlers
+    with ExitStack() as locks:
+        for handler in handlers:
+            if isinstance(handler, logging.FileHandler) and Path(handler.baseFilename) == path:
+                locks.enter_context(handler.lock)
                 if handler.stream is not None:
                     handler.stream.close()
                     handler.stream = None
-                path.unlink()
-            finally:
-                handler.release()
-            return
-    path.unlink()
+        path.unlink()
 
 
 @app.route('/api/logs/clear', methods=['POST'])

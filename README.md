@@ -24,9 +24,9 @@
 
 The current implementation is designed for **local execution only**. The web interface binds to `127.0.0.1`, the scanner avoids writes to scanned devices, and recovery output is written only to explicitly selected destinations.
 
-The default interface language is **Portuguese (Brazil)**. Active translations are also available for **English**, **Portuguese (Portugal)**, and **Spanish**.
+The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX dashboard in English with sample drive data](docs/assets/revivax-en.png)
+![RevivaX 1.3.0 overview in English with sample drive data](docs/assets/revivax-en.png)
 
 ## ✨ Features
 
@@ -118,7 +118,7 @@ Optional:
 
 ## ▶️ Quick Start
 
-Check [GitHub Releases](https://github.com/informigados/revivax/releases) for published installers, or run `build-installer.bat` to build `RevivaX-Setup.exe` for this version. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. Open RevivaX from the desktop or Start menu. You can minimize, maximize, restore, or close its window from the title bar.
+Download `RevivaX-Setup.exe` from the [RevivaX 1.3.0 release](https://github.com/informigados/revivax/releases/tag/v1.3.0), or run `build-installer.bat` to build the installer locally. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. RevivaX opens maximized from the desktop or Start menu. Use the title bar to minimize, restore, maximize, or close the window.
 
 Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and choose a **Recovery destination** before extracting them.
 
@@ -243,6 +243,13 @@ revivax/
 Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
 
 ## 📝 Changelog
+
+### 1.3.0
+
+- Redesigned all five screens with a desktop sidebar, a compact menu on smaller screens, and a footer that stays at the bottom of short pages.
+- Added light and dark themes with system preference detection and a saved manual choice.
+- Improved the scan setup, progress, result selection, SMART diagnostics, and system logs.
+- Fixed deletion of open recovery logs on Windows and refreshed the English overview screenshot.
 
 ### 1.2.0
 

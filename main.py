@@ -70,7 +70,8 @@ def open_desktop(url):
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.create_window(
         "RevivaX", url, width=1200, height=800, min_size=(360, 480),
-        background_color="#020617",
+        maximized=True,
+        background_color="#0b111b",
     )
     webview.start(
         gui="edgechromium",

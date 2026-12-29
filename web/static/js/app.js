@@ -1,10 +1,7 @@
 const TRANSLATIONS = Object.assign({}, window.REVIVAX_TRANSLATIONS || {});
-const LANGUAGE_META = {
-  'pt-BR': { flag: '🇧🇷', code: 'PT-BR' },
-  'pt-PT': { flag: '🇵🇹', code: 'PT-PT' },
-  en: { flag: '🇺🇸', code: 'EN' },
-  es: { flag: '🇪🇸', code: 'ES' },
-};
+const LANGUAGE_CODES = { 'pt-BR': 'PT-BR', 'pt-PT': 'PT-PT', en: 'EN', es: 'ES' };
+const colorPreference = matchMedia('(prefers-color-scheme: light)');
+const desktopNavigation = matchMedia('(min-width: 1000px)');
 const CATEGORY_EXTENSION_MAP = {
   image: ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'webp', 'avif', 'ico', 'heic', 'raw'],
   video: ['mp4', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'webm', 'm4v', '3gp', 'mpeg', 'mpg'],
@@ -12,16 +9,9 @@ const CATEGORY_EXTENSION_MAP = {
   document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'odt', 'ods', 'rtf'],
   archive: ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso'],
 };
-const RESPONSIVE_GRID_CLASSES = {
-  1: 'grid grid-cols-1 gap-4',
-  2: 'grid grid-cols-2 md:grid-cols-2 gap-4',
-  3: 'grid grid-cols-2 md:grid-cols-3 gap-4',
-  4: 'grid grid-cols-2 md:grid-cols-4 gap-4',
-  5: 'grid grid-cols-2 md:grid-cols-5 gap-4',
-};
 
 const savedLanguage = localStorage.getItem('revivax-lang');
-let currentLang = Object.hasOwn(LANGUAGE_META, savedLanguage) ? savedLanguage : 'pt-BR';
+let currentLang = Object.hasOwn(LANGUAGE_CODES, savedLanguage) ? savedLanguage : 'pt-BR';
 
 function formatTranslation(template, params = {}) {
   return String(template).replace(/\{(\w+)\}/g, (_, key) => params[key] ?? `{${key}}`);
@@ -85,39 +75,63 @@ function applyTranslations() {
   renderFolderScanLegend();
 }
 
-function updateLanguageUI(button = null) {
-  const meta = LANGUAGE_META[currentLang] || LANGUAGE_META['pt-BR'];
-  document.getElementById('lang-flag').textContent = meta.flag;
-  document.getElementById('lang-code').textContent = meta.code;
-  document.getElementById('html-root').setAttribute('lang', currentLang);
-  document.querySelectorAll('#lang-menu button').forEach(btn => btn.classList.remove('active'));
-  if (button) {
-    button.classList.add('active');
-  } else {
-    document.querySelector(`#lang-menu button[onclick*="${currentLang}"]`)?.classList.add('active');
-  }
+function updateLanguageUI() {
+  document.getElementById('lang-code').textContent = LANGUAGE_CODES[currentLang];
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('#lang-menu button').forEach(button => {
+    const active = button.lang === currentLang;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
 }
 
-function setLanguage(lang, button = null) {
+function updateThemeControl() {
+  const control = document.getElementById('theme-toggle');
+  const dark = document.documentElement.dataset.theme === 'dark';
+  control.querySelector('i').className = dark ? 'fas fa-sun' : 'fas fa-moon';
+  const label = t(dark ? 'theme.light' : 'theme.dark');
+  control.title = label;
+  control.setAttribute('aria-label', label);
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  updateThemeControl();
+}
+
+function toggleTheme() {
+  const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  localStorage.setItem('revivax-theme', theme);
+  applyTheme(theme);
+}
+
+colorPreference.addEventListener('change', event => {
+  if (!localStorage.getItem('revivax-theme')) applyTheme(event.matches ? 'light' : 'dark');
+});
+
+function setLanguage(lang) {
   currentLang = lang;
   localStorage.setItem('revivax-lang', currentLang);
-  updateLanguageUI(button);
+  updateLanguageUI();
   setLangMenu(false);
+  document.getElementById('lang-btn').focus();
   closeMobileNav();
   applyTranslations();
-  setScanSource(document.getElementById('scan-source')?.value || 'drive');
+  updateThemeControl();
+  setScanSource(document.getElementById('scan-source').value);
   updateDriveSelect();
   updateFileTypesFilter();
   updateRecoverButton();
-  if (state.scanResults.length > 0) displayScanResults();
-  toggleForensicImageOptions();
+  if (!document.getElementById('scan-results').classList.contains('hidden')) displayScanResults();
   if (state.currentSection === 'smart') loadSmartData();
   if (state.currentSection === 'logs') loadLogs();
   if (state.currentSection === 'dashboard') loadDashboardStats();
 }
 
 function toggleLangMenu() {
-  setLangMenu(!document.getElementById('lang-menu').classList.contains('open'));
+  const open = !document.getElementById('lang-menu').classList.contains('open');
+  setLangMenu(open);
+  if (open) document.querySelector('#lang-menu .active')?.focus();
 }
 
 function setLangMenu(open) {
@@ -125,31 +139,26 @@ function setLangMenu(open) {
   document.getElementById('lang-btn').setAttribute('aria-expanded', String(open));
 }
 
-function toggleMobileNav(event = null) {
-  event?.stopPropagation();
+function setMobileNav(open) {
   const panel = document.getElementById('mobile-nav-panel');
   const button = document.getElementById('mobile-nav-toggle');
-  if (!panel || !button) return;
-  suppressNextDocumentClick = true;
-  const open = panel.classList.toggle('open');
-  panel.inert = !open;
-  button.innerHTML = `<i class="fas ${open ? 'fa-xmark' : 'fa-bars'}"></i>`;
-  button.setAttribute('aria-expanded', open ? 'true' : 'false');
-  window.setTimeout(() => { suppressNextDocumentClick = false; }, 0);
+  panel.classList.toggle('open', open);
+  button.querySelector('i').className = open ? 'fas fa-xmark' : 'fas fa-bars';
+  button.setAttribute('aria-expanded', String(open));
+}
+
+function toggleMobileNav(event) {
+  event.stopPropagation();
+  const open = !document.getElementById('mobile-nav-panel').classList.contains('open');
+  setMobileNav(open);
+  if (open) document.querySelector('.nav-btn[aria-current="page"]')?.focus();
 }
 
 function closeMobileNav() {
-  const panel = document.getElementById('mobile-nav-panel');
-  const button = document.getElementById('mobile-nav-toggle');
-  if (!panel || !button) return;
-  panel.classList.remove('open');
-  panel.inert = true;
-  button.innerHTML = '<i class="fas fa-bars"></i>';
-  button.setAttribute('aria-expanded', 'false');
+  setMobileNav(false);
 }
 
 document.addEventListener('click', e => {
-  if (suppressNextDocumentClick) return;
   const dropdown = document.querySelector('.lang-dropdown');
   if (dropdown && !dropdown.contains(e.target)) {
     setLangMenu(false);
@@ -172,8 +181,22 @@ document.addEventListener('click', e => {
   }
 });
 
-window.addEventListener('resize', () => {
-  if (window.innerWidth >= 1280) closeMobileNav();
+desktopNavigation.addEventListener('change', closeMobileNav);
+
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  for (const [panel, button, close] of [
+    ['lang-menu', 'lang-btn', setLangMenu],
+    ['results-filter-menu', 'results-filter-toggle', closeResultsMenu],
+    ['mobile-nav-panel', 'mobile-nav-toggle', closeMobileNav],
+  ]) {
+    const control = document.getElementById(button);
+    if (control.getAttribute('aria-expanded') !== 'true') continue;
+    close(false);
+    control.focus();
+    event.preventDefault();
+    break;
+  }
 });
 
 const state = {
@@ -189,11 +212,11 @@ const state = {
 let isScanning = false;
 let scanEventSource = null; // SSE (Server Sent Events)
 let recoveryResultsPollTimer = null;
-let suppressNextDocumentClick = false;
 let activeScanViewToken = 0;
 document.addEventListener('DOMContentLoaded', () => {
   updateLanguageUI();
   applyTranslations();
+  updateThemeControl();
   initApp();
   setScanSource(document.getElementById('scan-source')?.value || 'drive');
   const yearEl = document.getElementById('footer-year');
@@ -202,9 +225,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function initApp() {
   try {
-    showSection('dashboard'); // Força a ativação visual do botão na inicialização
-    await Promise.all([loadDrives(), loadFileTypes(), loadDashboardStats()]);
     setupEventListeners();
+    await Promise.all([loadFileTypes(), loadDashboardStats()]);
   } catch (error) {
     showToast(t('toast.initError', { message: error.message }), 'error');
   }
@@ -401,14 +423,18 @@ function buildForensicImagePath(source, outputDir) {
 }
 
 function showSection(sectionName) {
+  const section = document.getElementById(`${sectionName}-section`);
+  if (!section) return;
+  const changed = state.currentSection !== sectionName;
   state.currentSection = sectionName;
   closeMobileNav();
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.toggle('bg-primary/20', btn.dataset.section === sectionName);
-    btn.classList.toggle('text-primary', btn.dataset.section === sectionName);
+  document.querySelectorAll('.nav-btn').forEach(button => {
+    if (button.dataset.section === sectionName) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   });
-  document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
-  document.getElementById(`${sectionName}-section`)?.classList.remove('hidden');
+  document.querySelectorAll('.section').forEach(item => item.classList.toggle('hidden', item !== section));
+  if (changed) window.scrollTo(0, 0);
+  section.querySelector('h1')?.focus({ preventScroll: true });
   if (sectionName === 'smart') loadSmartData();
   else if (sectionName === 'logs') loadLogs();
   else if (sectionName === 'dashboard') loadDashboardStats();
@@ -460,8 +486,7 @@ async function loadDashboardStats() {
       }
     } catch (_) { /* ignore if no scan endpoint */ }
 
-    const drivesRes = await apiGet('/drives');
-    if (drivesRes.success) document.getElementById('total-drives').textContent = drivesRes.drives.length;
+    await loadDrives();
 
     const smartRes = await apiGet('/smart');
     const smartStatus = document.getElementById('smart-status');
@@ -469,19 +494,19 @@ async function loadDashboardStats() {
       document.getElementById('healthy-drives').textContent = smartRes.data.healthy;
       document.getElementById('warning-drives').textContent = smartRes.data.warning;
       if (smartRes.data.critical > 0) {
-        smartStatus.className = 'px-2 py-1 bg-danger/20 text-danger rounded text-xs font-medium';
+        smartStatus.className = 'status-pill tone-danger';
         smartStatus.textContent = t('smart.critical');
       } else if (smartRes.data.warning > 0) {
-        smartStatus.className = 'px-2 py-1 bg-warning/20 text-warning rounded text-xs font-medium';
+        smartStatus.className = 'status-pill tone-warning';
         smartStatus.textContent = t('smart.warning');
       } else {
-        smartStatus.className = 'px-2 py-1 bg-success/20 text-success rounded text-xs font-medium';
+        smartStatus.className = 'status-pill tone-success';
         smartStatus.textContent = t('common.available');
       }
     } else {
       document.getElementById('healthy-drives').textContent = '-';
       document.getElementById('warning-drives').textContent = '-';
-      smartStatus.className = 'px-2 py-1 bg-gray-700 text-gray-400 rounded text-xs font-medium';
+      smartStatus.className = 'status-pill';
       smartStatus.textContent = t('common.unavailable');
     }
 
@@ -497,6 +522,7 @@ async function loadDrives() {
     const response = await apiGet('/drives');
     if (response.success) {
       state.drives = response.drives;
+      document.getElementById('total-drives').textContent = state.drives.length;
       updateDriveSelect();
       renderFolderScanLegend();
     }
@@ -564,11 +590,6 @@ function getCategoryByExtension(extension) {
     if (extensions.includes(ext)) return category;
   }
   return 'other';
-}
-
-function getMetricGridClass(count) {
-  const safeCount = Math.max(1, Math.min(Number(count) || 1, 5));
-  return RESPONSIVE_GRID_CLASSES[safeCount] || RESPONSIVE_GRID_CLASSES[5];
 }
 
 function closeResultsMenu() {
@@ -667,12 +688,14 @@ function clearLocalScanState({ preserveControls = true } = {}) {
   const progressBar = document.getElementById('progress-bar');
   const progressMsg = document.getElementById('progress-message');
   const progressPct = document.getElementById('progress-percent');
-  if (progressBar) progressBar.style.width = '0%';
+  if (progressBar) {
+    progressBar.style.width = '0%';
+    progressBar.parentElement.setAttribute('aria-valuenow', '0');
+  }
   if (progressMsg) progressMsg.textContent = t('scan.waiting');
   if (progressPct) progressPct.textContent = '0%';
 
-  const selectAll = document.getElementById('select-all');
-  if (selectAll) selectAll.checked = false;
+  updatePageCheckbox([]);
   const resultsMeta = document.getElementById('scan-results-meta');
   if (resultsMeta) {
     resultsMeta.textContent = '';
@@ -766,6 +789,7 @@ function updateImageProgressUI(progress) {
   const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
 
   if (progressBar) progressBar.style.width = `${pct}%`;
+  progressBar?.parentElement.setAttribute('aria-valuenow', String(pct));
   if (progressPct) progressPct.textContent = `${pct}%`;
   if (progressMsg) {
     progressMsg.textContent = total > 0
@@ -974,10 +998,12 @@ function updateDashboardScanBanner(progress) {
         navBadge.classList.add('bg-warning/20', 'text-warning', 'border-warning/30');
         if (icon) icon.className = 'fas fa-pause-circle text-xs';
         if (label) label.textContent = t('nav.paused');
+        navBadge.setAttribute('aria-label', t('nav.paused'));
       } else {
         navBadge.classList.add('bg-primary/15', 'text-primary', 'border-primary/30');
         if (icon) icon.className = 'fas fa-spinner fa-spin text-xs';
         if (label) label.textContent = t('nav.scanning');
+        navBadge.setAttribute('aria-label', t('nav.scanning'));
       }
     });
 
@@ -1002,7 +1028,7 @@ function updateDashboardScanBanner(progress) {
       }
     }
 
-    const pct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+    const pct = progress.total > 0 ? Math.max(0, Math.min(100, Math.round((progress.current / progress.total) * 100))) : 0;
     const clean = getLocalizedProgressMessage(progress);
     const msgEl = document.getElementById('dashboard-scan-msg');
     const pctEl = document.getElementById('dashboard-scan-pct');
@@ -1076,9 +1102,10 @@ function updateScanUI(progress) {
     if (progress.status === 'completed') {
       pct = 100;
     } else {
-      pct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+      pct = progress.total > 0 ? Math.max(0, Math.min(100, Math.round((progress.current / progress.total) * 100))) : 0;
     }
     bar.style.width = `${pct}%`;
+    bar.parentElement.setAttribute('aria-valuenow', String(pct));
     percent.textContent = `${pct}%`;
     const clean = getLocalizedProgressMessage(progress);
     message.textContent = clean;
@@ -1099,7 +1126,7 @@ function updateScanUI(progress) {
       if (progSection) {
         countsEl = document.createElement('div');
         countsEl.id = 'scan-live-counts';
-        countsEl.className = 'mt-4 grid grid-cols-3 md:grid-cols-5 gap-3';
+        countsEl.className = 'mt-4 scan-counter-grid';
         progSection.appendChild(countsEl);
       }
     }
@@ -1198,7 +1225,7 @@ function displayScanResults() {
 
   if (resultsMeta && state.currentScanMeta?.jobId) {
     const startedAt = state.currentScanMeta.createdAt
-      ? new Date(state.currentScanMeta.createdAt).toLocaleString()
+      ? new Date(state.currentScanMeta.createdAt).toLocaleString(currentLang)
       : '';
     const filesystem = state.currentScanMeta.scanContext?.filesystem || '';
     const sourceLabel = state.currentScanMeta.sourceKind === 'folder'
@@ -1211,13 +1238,16 @@ function displayScanResults() {
       : state.currentScanMeta.mode === 'quick'
         ? t('recovery.quick')
         : state.currentScanMeta.mode;
-    const metaParts = [sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt, `Job ${state.currentScanMeta.jobId}`].filter(Boolean);
+    const metaParts = [sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt].filter(Boolean);
     resultsMeta.textContent = metaParts.join(' • ');
     resultsMeta.classList.remove('hidden');
   }
   
   if (!state.scanResults || state.scanResults.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFiles')}</td></tr>`;
+    updatePageCheckbox([]);
+    updateRecoverButton();
+    renderPaginationControls(0, 0);
     return;
   }
 
@@ -1225,6 +1255,8 @@ function displayScanResults() {
 
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFilterMatch')}</td></tr>`;
+    updatePageCheckbox([]);
+    updateRecoverButton();
     renderPaginationControls(0, 0);
     return;
   }
@@ -1241,6 +1273,7 @@ function displayScanResults() {
   paginatedItems.forEach(result => {
     const row = document.createElement('tr');
     row.className = 'hover:bg-gray-800/50 transition';
+    const filename = result.filename || result.extension.toUpperCase() || 'RAW';
     const confColor = result.confidence >= 0.8 ? 'text-success' : result.confidence >= 0.5 ? 'text-warning' : 'text-danger';
     const statusIcon = result.confidence >= 0.8 ? '<i class="fas fa-check-circle text-success"></i>'
       : result.confidence >= 0.5 ? '<i class="fas fa-exclamation-circle text-warning"></i>'
@@ -1254,7 +1287,7 @@ function displayScanResults() {
         <div class="flex items-center">
           <i class="fas ${getFileIcon(result.extension)} text-gray-400 mr-2 text-lg w-5 text-center"></i>
           <div>
-            <div class="font-medium break-all">${escapeHtml(result.filename || result.extension.toUpperCase() || 'RAW')}</div>
+            <div class="font-medium result-filename">${escapeHtml(filename)}</div>
             <div class="text-xs text-gray-500">${translateCategory(result.category || getCategoryByExtension(result.extension))}</div>
           </div>
         </div>
@@ -1273,14 +1306,13 @@ function displayScanResults() {
         </button>
       </td>
     `;
+    row.querySelector('.file-checkbox').setAttribute('aria-label', t('recovery.selectFile', { filename }));
+    row.querySelector('button').setAttribute('aria-label', t('recovery.recoverFile', { filename }));
     tbody.appendChild(row);
   });
 
   // Checkbox de select-all baseia-se nos itens VISÍVEIS (da página atual)
-  const selectAllCb = document.getElementById('select-all');
-  if (selectAllCb) {
-    selectAllCb.checked = paginatedItems.every(r => state.selectedFiles.has(r.originalIndex));
-  }
+  updatePageCheckbox(paginatedItems);
   
   updateRecoverButton();
   renderPaginationControls(totalItems, totalPages);
@@ -1326,7 +1358,7 @@ function renderPaginationControls(totalItems, totalPages) {
 
   for (let i = startPage; i <= endPage; i++) {
     if (i === currentPage) {
-      pagesHtml += `<button class="px-3 py-1 bg-primary text-white font-bold rounded-lg text-sm">${i}</button>`;
+      pagesHtml += `<button aria-current="page" class="pagination-current px-3 py-1 rounded-lg text-sm">${i}</button>`;
     } else {
       pagesHtml += `<button onclick="goToPage(${i})" class="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm">${i}</button>`;
     }
@@ -1414,22 +1446,26 @@ function toggleAllFilteredFiles() {
 function toggleSingleFile(checkbox, idx) {
   checkbox.checked ? state.selectedFiles.add(idx) : state.selectedFiles.delete(idx);
   updateRecoverButton();
-  const selectAllCb = document.getElementById('select-all');
-  if (selectAllCb) {
-    const pageItems = getPaginatedResults();
-    selectAllCb.checked = pageItems.length > 0 && pageItems.every(item => state.selectedFiles.has(item.originalIndex));
-  }
+  updatePageCheckbox(getPaginatedResults());
+}
+
+function updatePageCheckbox(items) {
+  const checkbox = document.getElementById('select-all');
+  const selected = items.filter(item => state.selectedFiles.has(item.originalIndex)).length;
+  checkbox.disabled = !items.length;
+  checkbox.checked = selected > 0 && selected === items.length;
+  checkbox.indeterminate = selected > 0 && selected < items.length;
 }
 
 function updateRecoverButton() {
   const btn = document.getElementById('btn-recover');
   if (btn) {
     if (state.selectedFiles.size > 0) {
-      btn.innerHTML = `<i class="fas fa-life-ring mr-2"></i>${t('recovery.recoverSelected')} (${state.selectedFiles.size})`;
+      btn.innerHTML = `<i class="fas fa-download mr-2" aria-hidden="true"></i>${t('recovery.recoverSelected')} (${state.selectedFiles.size})`;
       btn.disabled = false;
       btn.classList.remove('opacity-50', 'cursor-not-allowed');
     } else {
-      btn.innerHTML = `<i class="fas fa-life-ring mr-2"></i>${t('recovery.recoverSelected')}`;
+      btn.innerHTML = `<i class="fas fa-download mr-2" aria-hidden="true"></i>${t('recovery.recoverSelected')}`;
       btn.disabled = true;
       btn.classList.add('opacity-50', 'cursor-not-allowed');
     }
@@ -1513,8 +1549,8 @@ async function loadSmartData() {
   const container = document.getElementById('smart-container');
   if (!container) return;
   container.innerHTML = `
-    <div class="text-center py-12">
-      <i class="fas fa-circle-notch fa-spin text-4xl text-primary mb-4"></i>
+    <div class="empty-state" role="status">
+      <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
       <p class="text-gray-400">${t('smart.loading')}</p>
     </div>`;
   try {
@@ -1523,19 +1559,19 @@ async function loadSmartData() {
       displaySmartData(response.data);
     } else {
       container.innerHTML = `
-        <div class="bg-dark rounded-xl p-8 border border-gray-800 text-center">
-          <i class="fas fa-hard-drive text-4xl text-gray-600 mb-4"></i>
-          <h3 class="text-lg font-semibold mb-2">${t('smart.unavailableTitle')}</h3>
-          <p class="text-gray-400">${response.message || t('smart.unavailableMessage')}</p>
+        <div class="workspace-panel empty-state">
+          <i class="fas fa-hard-drive" aria-hidden="true"></i>
+          <h2>${t('smart.unavailableTitle')}</h2>
+          <p>${escapeHtml(response.message || t('smart.unavailableMessage'))}</p>
           <p class="text-sm text-gray-500 mt-2">${t('smart.installHint')}</p>
         </div>`;
     }
   } catch (error) {
     container.innerHTML = `
-      <div class="bg-dark rounded-xl p-8 border border-gray-800 text-center">
-        <i class="fas fa-exclamation-circle text-4xl text-danger mb-4"></i>
-        <h3 class="text-lg font-semibold mb-2">${t('common.error')}</h3>
-        <p class="text-gray-400">${error.message}</p>
+      <div class="workspace-panel empty-state">
+        <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+        <h2>${t('common.error')}</h2>
+        <p>${escapeHtml(error.message)}</p>
       </div>`;
   }
 }
@@ -1556,37 +1592,26 @@ function displaySmartData(data) {
   const sysDrive = (state.drives.find(d => d.is_system) || state.drives[0]);
   const sysMp = sysDrive?.mountpoint ? sysDrive.mountpoint.replace(/\\$/, '') : 'C:';
 
-  // Summary bar
+  const metrics = [
+    ['total_drives', 'smart.totalDrives', 'fa-hard-drive', ''],
+    ['healthy', 'smart.healthy', 'fa-circle-check', 'tone-success'],
+    ['warning', 'smart.alerts', 'fa-triangle-exclamation', 'tone-warning'],
+    ['critical', 'smart.criticals', 'fa-circle-exclamation', 'tone-danger'],
+  ];
   let html = `
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-      <div class="bg-dark rounded-xl p-4 border border-gray-800 text-center">
-        <div class="text-3xl font-bold">${data.total_drives}</div>
-        <div class="text-xs text-gray-400 mt-1">${t('smart.totalDrives')}</div>
-      </div>
-      <div class="bg-dark rounded-xl p-4 border border-success/20 text-center">
-        <div class="text-3xl font-bold text-success">${data.healthy}</div>
-        <div class="text-xs text-gray-400 mt-1">${t('smart.healthy')}</div>
-      </div>
-      <div class="bg-dark rounded-xl p-4 border border-warning/20 text-center">
-        <div class="text-3xl font-bold text-warning">${data.warning}</div>
-        <div class="text-xs text-gray-400 mt-1">${t('smart.alerts')}</div>
-      </div>
-      <div class="bg-dark rounded-xl p-4 border border-danger/20 text-center">
-        <div class="text-3xl font-bold text-danger">${data.critical}</div>
-        <div class="text-xs text-gray-400 mt-1">${t('smart.criticals')}</div>
-      </div>
-    </div>`;
+    <dl class="smart-summary metric-grid">
+      ${metrics.map(([key, label, icon, tone]) => `
+        <div class="metric-item ${tone}">
+          <dt><i class="fas ${icon}" aria-hidden="true"></i><span>${t(label)}</span></dt>
+          <dd>${Number(data[key] || 0)}</dd>
+        </div>`).join('')}
+    </dl>`;
+  if (!data.drives.length) {
+    html += `<div class="workspace-panel empty-state"><i class="fas fa-hard-drive" aria-hidden="true"></i><h2>${t('smart.noDrives')}</h2></div>`;
+  }
 
   data.drives.forEach((drive, idx) => {
-    const sBorder = drive.overall_status === 'healthy' ? 'border-success/20'
-      : drive.overall_status === 'warning' ? 'border-warning/20'
-      : drive.overall_status === 'critical' ? 'border-danger/20' : 'border-gray-700';
-    const sDot = drive.overall_status === 'healthy' ? 'status-healthy'
-      : drive.overall_status === 'warning' ? 'status-warning'
-      : drive.overall_status === 'critical' ? 'status-critical' : 'status-unknown';
-    const sBadge = drive.overall_status === 'healthy' ? 'bg-success/20 text-success'
-      : drive.overall_status === 'warning' ? 'bg-warning/20 text-warning'
-      : drive.overall_status === 'critical' ? 'bg-danger/20 text-danger' : 'bg-gray-700 text-gray-400';
+    const sBadge = { healthy: 'tone-success', warning: 'tone-warning', critical: 'tone-danger' }[drive.overall_status] || '';
     const sLabel = {
       healthy: t('smart.healthy'),
       warning: t('smart.warning'),
@@ -1603,20 +1628,19 @@ function displaySmartData(data) {
 
     // Subtitle: letter (C:) + device path
     const subtitle = displayLetter
-      ? `${displayLetter} &nbsp;<span class="font-mono text-gray-600 text-xs">${drive.device || ''}</span>`
-      : `<span class="font-mono text-gray-500">${drive.device || t('smart.diskUnknown')}</span>`;
+      ? `${escapeHtml(displayLetter)} <span class="font-mono text-gray-400 text-xs">${escapeHtml(drive.device || '')}</span>`
+      : `<span class="font-mono text-gray-500">${escapeHtml(drive.device || t('smart.diskUnknown'))}</span>`;
 
     // Temperature
     const temp = drive.temperature;
     const tempLabel = temp != null ? `${temp}°C` : null;
     const tempColor = temp != null ? (temp >= 55 ? 'text-danger' : temp >= 45 ? 'text-warning' : 'text-success') : 'text-gray-500';
-    const tempNote = temp != null ? (temp >= 55 ? `⚠️ ${t('smart.tempCritical')}` : temp >= 45 ? `⚡ ${t('smart.tempHigh')}` : `✅ ${t('smart.tempIdeal')}`) : t('common.notAvailable');
+    const tempNote = temp != null ? (temp >= 55 ? t('smart.tempCritical') : temp >= 45 ? t('smart.tempHigh') : t('smart.tempIdeal')) : t('common.notAvailable');
 
     // Integrity (SSDs Wear)
     const integrity = (drive.is_ssd && Number.isFinite(drive.estimated_life_percent))
       ? Math.max(0, Math.min(100, drive.estimated_life_percent))
       : null;
-    const integrityRing = integrity != null ? buildGauge(integrity, integrity >= 70 ? '#10b981' : integrity >= 40 ? '#f59e0b' : '#ef4444') : null;
 
     // Power cycles
     const cycles = drive.power_cycle_count != null ? drive.power_cycle_count : null;
@@ -1631,26 +1655,17 @@ function displaySmartData(data) {
       healthy: 'bg-success/15 text-success border border-success/25',
     }[severity.tone] || 'bg-gray-700 text-gray-300 border border-gray-600';
 
-    // Ícone: fa-server — azul para drives comuns, laranja para SO
-    const driveIcon = 'fa-server';
     const driveType = drive.is_ssd ? 'SSD' : 'HDD';
-    const iconColor = isOs ? 'text-orange-400' : 'text-primary';
-    const metricCols = integrity != null ? 5 : 4;
 
     html += `
-    <div class="bg-dark rounded-xl border ${sBorder} overflow-hidden mb-4">
-      <div class="p-6">
-        <!-- Drive header -->
-        <div class="flex items-start justify-between mb-5">
-          <div class="flex items-center gap-4">
-            <div class="w-14 h-14 bg-gray-800 rounded-xl flex items-center justify-center flex-shrink-0">
-              <i class="fas ${driveIcon} ${iconColor} text-2xl"></i>
-            </div>
+    <article class="smart-device">
+        <header class="smart-device-header">
+          <div class="smart-identity">
+            <div class="smart-device-icon"><i class="fas fa-hard-drive" aria-hidden="true"></i></div>
             <div>
               <div class="flex items-center gap-2 flex-wrap mb-1">
-                <span class="status-dot ${sDot}"></span>
-                <h3 class="font-bold text-lg leading-tight">${drive.model || t('smart.diskUnknown')}</h3>
-                ${isOs ? `<span class="text-xs px-2 py-0.5 bg-warning/20 text-warning rounded-full font-medium">&#9881;&#65039; ${t('smart.systemDrive')}</span>` : ''}
+                <h2 class="font-bold text-lg leading-tight">${escapeHtml(drive.model || t('smart.diskUnknown'))}</h2>
+                ${isOs ? `<span class="status-pill">${t('smart.systemDrive')}</span>` : ''}
               </div>
               <div class="flex items-center gap-2 flex-wrap text-sm">
                 ${subtitle}
@@ -1658,10 +1673,10 @@ function displaySmartData(data) {
               </div>
             </div>
           </div>
-          <span class="px-3 py-1 rounded-full text-sm font-medium flex-shrink-0 ${sBadge}">${sLabel}</span>
-        </div>
+          <span class="status-pill ${sBadge}">${sLabel}</span>
+        </header>
 
-        <div class="mb-5 rounded-xl px-4 py-3 border ${drive.overall_status === 'critical' ? 'border-danger/25 bg-danger/8' : drive.overall_status === 'warning' ? 'border-warning/25 bg-warning/8' : 'border-primary/15 bg-primary/6'}">
+        <div class="inline-notice mb-4 ${drive.overall_status === 'critical' ? 'border-danger/25 bg-danger/8' : drive.overall_status === 'warning' ? 'border-warning/25 bg-warning/8' : 'border-primary/15 bg-primary/6'}">
           <div class="flex items-start justify-between gap-3 mb-2">
             <div class="text-xs uppercase tracking-wide text-gray-500">${t('smart.diagnosisTitle')}</div>
             <span class="px-2.5 py-1 rounded-full text-xs font-medium ${severityClass}">${severity.label}</span>
@@ -1670,16 +1685,13 @@ function displaySmartData(data) {
           <div class="text-xs text-gray-400 mt-2">${t('smart.nextAction')}: ${recommendation}</div>
         </div>
 
-        <!-- Metrics -->
-        <div class="${getMetricGridClass(metricCols)}">
-          <!-- Capacity -->
+        <div class="smart-metrics">
           <div class="bg-gray-800/50 rounded-lg p-3">
             <div class="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
               <i class="fas fa-database text-gray-600"></i> ${t('smart.capacity')}
             </div>
             <div class="font-bold">${drive.capacity_formatted || t('common.notAvailable')}</div>
           </div>
-          <!-- Temperature -->
           <div class="bg-gray-800/50 rounded-lg p-3">
             <div class="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
               <i class="fas fa-temperature-half text-gray-600"></i> ${t('smart.temperature')}
@@ -1687,7 +1699,6 @@ function displaySmartData(data) {
             <div class="font-bold ${tempColor}">${tempLabel || t('common.notAvailable')}</div>
             <div class="text-xs text-gray-500 mt-0.5">${tempNote}</div>
           </div>
-          <!-- Power on hours -->
           <div class="bg-gray-800/50 rounded-lg p-3">
             <div class="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
               <i class="fas fa-clock text-gray-600"></i> ${t('smart.powerOn')}
@@ -1695,7 +1706,6 @@ function displaySmartData(data) {
             <div class="font-bold">${drive.power_on_hours_formatted || t('common.notAvailable')}</div>
             <div class="text-xs text-gray-500 mt-0.5">${drive.power_on_hours_raw != null ? t('smart.totalHours', { hours: drive.power_on_hours_raw }) : t('common.notAvailable')}</div>
           </div>
-          <!-- Power cycles -->
           <div class="bg-gray-800/50 rounded-lg p-3">
             <div class="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
               <i class="fas fa-power-off text-gray-600"></i> ${t('smart.powerCycles')}
@@ -1703,17 +1713,13 @@ function displaySmartData(data) {
             <div class="font-bold">${cycles != null ? cycles : t('common.notAvailable')}</div>
             <div class="text-xs text-gray-500 mt-0.5">${cycles == null ? t('smart.notSupported') : t('smart.onOff')}</div>
           </div>
-          <!-- Integrity (only when available, SSDs) -->
         ${integrity != null ? `
-          <div class="bg-gray-800/50 rounded-lg p-3 flex items-center gap-3">
-            <div class="flex-shrink-0">${integrityRing}</div>
-            <div>
+          <div class="bg-gray-800/50 rounded-lg p-3">
               <div class="text-xs text-gray-500 mb-0.5 flex items-center gap-1.5">
                 <i class="fas fa-heart-pulse text-gray-600"></i> ${t('smart.integrity')}
               </div>
               <div class="font-bold">${integrity}%</div>
               <div class="text-xs text-gray-500">${integrity >= 70 ? t('smart.integrityGood') : integrity >= 40 ? t('smart.integrityFair') : t('smart.integrityCritical')}</div>
-            </div>
           </div>` : ''}
         </div>
 
@@ -1728,38 +1734,27 @@ function displaySmartData(data) {
         </div>` : ''}
 
         ${renderSmartExtraMetrics(drive)}
-        ${drive.attributes && drive.attributes.length > 0 ? renderSmartAttributes(drive.attributes) : ''}
-      </div>
-    </div>`;
+        ${drive.attributes?.length ? renderSmartAttributes(drive.attributes) : ''}
+    </article>`;
   });
 
   container.innerHTML = html;
-}
-
-function buildGauge(pct, color) {
-  const r = 18, circ = 2 * Math.PI * r, filled = circ * (pct / 100);
-  return `<svg width="48" height="48" viewBox="0 0 48 48">
-    <circle cx="24" cy="24" r="${r}" stroke="#1e293b" stroke-width="4" fill="none"/>
-    <circle cx="24" cy="24" r="${r}" stroke="${color}" stroke-width="4" fill="none"
-      stroke-dasharray="${filled} ${circ}" class="gauge-ring" stroke-linecap="round"/>
-    <text x="24" y="28" text-anchor="middle" fill="${color}" font-size="11" font-weight="bold" font-family="Inter,sans-serif">${pct}%</text>
-  </svg>`;
 }
 
 function renderSmartAttributes(attrs) {
   const filtered = attrs.filter(a => a.is_critical || a.is_warning);
   if (filtered.length === 0) return '';
   return `
-    <div class="mt-5 pt-4 border-t border-gray-800">
-      <h4 class="text-sm font-medium text-gray-400 mb-3">${t('smart.relevantAttributes')}</h4>
+    <details class="smart-detail mt-5 pt-4 border-t border-gray-700">
+      <summary class="text-sm font-semibold text-gray-300 mb-3">${t('smart.relevantAttributes')}</summary>
       <div class="space-y-1">
         ${filtered.slice(0, 8).map(a => `
           <div class="flex items-center justify-between text-xs py-1 px-2 rounded ${a.is_critical ? 'bg-danger/10' : 'bg-warning/10'}">
-            <span class="${a.is_critical ? 'text-danger' : 'text-warning'}">${formatSmartAttributeName(a.name)}</span>
-            <span class="font-mono">${a.raw_value}</span>
+            <span class="${a.is_critical ? 'text-danger' : 'text-warning'}">${escapeHtml(formatSmartAttributeName(a.name))}</span>
+            <span class="font-mono">${escapeHtml(a.raw_value)}</span>
           </div>`).join('')}
       </div>
-    </div>`;
+    </details>`;
 }
 
 function formatSmartAttributeName(name) {
@@ -1960,7 +1955,7 @@ function renderSmartExtraMetrics(drive) {
   return `
     <div class="mt-5 pt-4 border-t border-gray-800">
       <h4 class="text-sm font-medium text-gray-400 mb-3">${t('smart.additionalMetrics')}</h4>
-      <div class="${getMetricGridClass(Math.min(items.length, 5))}">
+      <div class="smart-metrics">
         ${items.map(item => `
           <div class="bg-gray-800/50 rounded-lg p-3">
             <div class="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
@@ -1976,45 +1971,46 @@ function renderSmartExtraMetrics(drive) {
 
 async function loadLogs() {
   const content = document.getElementById('logs-content');
-  if (!content) return;
-  content.innerHTML = `<div class="p-4 text-gray-500 text-sm">${t('logs.loading')}</div>`;
+  content.setAttribute('aria-busy', 'true');
+  content.innerHTML = `<div class="empty-state"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><p>${t('logs.loading')}</p></div>`;
   try {
     const response = await apiGet('/logs');
-    if (!response.success || !response.logs.length) {
-      content.innerHTML = `<div class="p-6 text-gray-500 text-sm text-center"><i class="fas fa-folder-open text-2xl mb-2 block opacity-40"></i>${t('logs.noneAvailable')}</div>`;
-      return;
+    if (!response.success) throw new Error(response.error || t('common.error'));
+    if (!response.logs.length) {
+      content.innerHTML = `<div class="empty-state"><i class="fas fa-file-lines" aria-hidden="true"></i><h2>${t('logs.noneAvailable')}</h2></div>`;
+      return true;
     }
-    let html = '';
-    response.logs.forEach(log => {
+    content.innerHTML = response.logs.map(log => {
       const lines = _parseLogs(log.content);
-      html += `
-        <div class="mb-4 border border-gray-800 rounded-xl overflow-hidden">
-          <div class="flex items-center justify-between px-4 py-2.5 bg-gray-800/70 border-b border-gray-700">
-            <span class="text-xs font-mono text-gray-400"><i class="fas fa-file-lines mr-1.5 text-gray-600"></i>${escapeHtml(log.filename)}</span>
-            <button type="button" data-delete-log class="text-xs text-danger/70 hover:text-danger transition flex items-center gap-1">
-              <i class="fas fa-trash-alt"></i> ${t('logs.delete')}
+      return `
+        <article class="log-file">
+          <header class="log-file-header">
+            <h3><i class="fas fa-file-lines mr-1.5" aria-hidden="true"></i>${escapeHtml(log.filename)}</h3>
+            <button type="button" data-delete-log class="log-delete">
+              <i class="fas fa-trash mr-1" aria-hidden="true"></i>${t('logs.delete')}
             </button>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-              ${lines.slice(0, 200).map(l => `
-              <tr class="border-b border-gray-800/60 hover:bg-gray-800/30">
-                <td class="px-3 py-1.5 text-gray-600 whitespace-nowrap font-mono w-36">${l.time || '—'}</td>
-                <td class="px-2 py-1.5 w-20">
-                  <span class="px-1.5 py-0.5 rounded text-xs font-medium ${_levelClass(l.level)}">${l.level}</span>
-                </td>
-                <td class="px-3 py-1.5 text-gray-300 break-all">${escapeHtml(l.message)}</td>
-              </tr>`).join('')}
-            </table>
-          </div>
-          ${lines.length > 200 ? `<div class="px-4 py-2 text-xs text-gray-600 text-right">${t('logs.hiddenLines', { count: lines.length - 200 })}</div>` : ''}
-        </div>`;
-    });
-    content.innerHTML = html;
+          </header>
+          ${lines.length ? `<ul>${lines.slice(0, 200).map(line => `
+            <li class="log-entry">
+              <time>${escapeHtml(line.time || '—')}</time>
+              <span class="status-pill log-entry-level ${_levelClass(line.level)}">${escapeHtml(line.level)}</span>
+              <span class="log-message">${escapeHtml(line.message)}</span>
+            </li>`).join('')}</ul>` : `<p class="px-3 py-3 text-sm text-gray-400">${t('logs.noneAvailable')}</p>`}
+          ${lines.length > 200 ? `<p class="px-3 py-2 text-xs text-gray-400">${t('logs.hiddenLines', { count: lines.length - 200 })}</p>` : ''}
+        </article>`;
+    }).join('');
     content.querySelectorAll('[data-delete-log]').forEach((button, index) => {
-      button.addEventListener('click', () => deleteLog(response.logs[index].filename));
+      const { filename } = response.logs[index];
+      button.setAttribute('aria-label', t('logs.deleteFile', { filename }));
+      button.addEventListener('click', () => deleteLog(filename));
     });
-  } catch (error) { content.textContent = `${t('common.error')}: ${error.message}`; }
+    return true;
+  } catch (error) {
+    content.textContent = `${t('common.error')}: ${error.message}`;
+    return false;
+  } finally {
+    content.setAttribute('aria-busy', 'false');
+  }
 }
 
 async function deleteLog(filename) {
@@ -2034,7 +2030,9 @@ async function clearAllLogs() {
     else showToast(res.error || `${t('common.error')}`, 'error');
   } catch (e) { showToast(`${t('common.error')}: ${e.message}`, 'error'); }
 }
-function refreshLogs() { loadLogs(); showToast(t('logs.updated'), 'success'); }
+async function refreshLogs() {
+  if (await loadLogs()) showToast(t('logs.updated'), 'success');
+}
 
 function _parseLogs(raw) {
   return (raw || '').trim().split('\n').filter(Boolean).slice().reverse().map(line => {
@@ -2044,10 +2042,8 @@ function _parseLogs(raw) {
   });
 }
 
-function _levelClass(lvl) {
-  return { ERROR:'text-red-400 bg-red-400/10', WARNING:'text-yellow-400 bg-yellow-400/10',
-           CRITICAL:'text-red-400 bg-red-400/20', DEBUG:'text-gray-500 bg-gray-800',
-           INFO:'text-sky-400 bg-sky-400/10' }[lvl] || 'text-gray-400 bg-gray-800';
+function _levelClass(level) {
+  return { ERROR: 'tone-danger', CRITICAL: 'tone-danger', WARNING: 'tone-warning' }[level] || '';
 }
 
 function setScanSource(source) {
@@ -2056,21 +2052,11 @@ function setScanSource(source) {
   const folderPanel = document.getElementById('src-folder-panel');
   const btnDrive    = document.getElementById('src-btn-drive');
   const btnFolder   = document.getElementById('src-btn-folder');
-  if (source === 'folder') {
-    drivePanel?.classList.add('hidden');
-    folderPanel?.classList.remove('hidden');
-    btnDrive?.classList.replace('bg-primary/20', 'bg-gray-800');
-    btnDrive?.classList.replace('text-primary', 'text-gray-400');
-    btnFolder?.classList.replace('bg-gray-800', 'bg-primary/20');
-    btnFolder?.classList.replace('text-gray-400', 'text-primary');
-  } else {
-    folderPanel?.classList.add('hidden');
-    drivePanel?.classList.remove('hidden');
-    btnFolder?.classList.replace('bg-primary/20', 'bg-gray-800');
-    btnFolder?.classList.replace('text-primary', 'text-gray-400');
-    btnDrive?.classList.replace('bg-gray-800', 'bg-primary/20');
-    btnDrive?.classList.replace('text-gray-400', 'text-primary');
-  }
+  const isFolder = source === 'folder';
+  drivePanel.classList.toggle('hidden', isFolder);
+  folderPanel.classList.toggle('hidden', !isFolder);
+  btnDrive.setAttribute('aria-pressed', String(!isFolder));
+  btnFolder.setAttribute('aria-pressed', String(isFolder));
   renderFolderScanLegend();
   toggleForensicImageOptions();
 }
@@ -2105,16 +2091,14 @@ function showToast(message, type = 'info') {
   const existing = Array.from(container.children).find(el => el.textContent.trim() === message.trim());
   if (existing) return;
   const toast = document.createElement('div');
-  const colors = {success:'bg-success/90 border-success',error:'bg-danger/90 border-danger',
-                  warning:'bg-warning/90 border-warning',info:'bg-primary/90 border-primary'};
+  const tones = { success: 'tone-success', error: 'tone-danger', warning: 'tone-warning', info: '' };
   const icons = {success:'fa-check-circle',error:'fa-times-circle',warning:'fa-exclamation-triangle',info:'fa-info-circle'};
-  toast.className = `${colors[type]} border text-white px-4 py-3 rounded-lg shadow-lg flex items-center slide-in`;
-  toast.innerHTML = `<i class="fas ${icons[type]} mr-3" aria-hidden="true"></i><span></span>`;
+  toast.className = `toast-notice slide-in ${tones[type]}`;
+  toast.innerHTML = `<i class="fas ${icons[type]}" aria-hidden="true"></i><span></span>`;
   toast.querySelector('span').textContent = message;
   container.appendChild(toast);
   setTimeout(() => {
-    toast.style.opacity = '0'; toast.style.transform = 'translateX(100%)'; toast.style.transition = 'all 0.3s ease';
-    setTimeout(() => toast.remove(), 300);
+    toast.remove();
   }, 4000);
 }
 

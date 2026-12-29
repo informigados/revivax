@@ -117,7 +117,7 @@ class RecoveryManager:
         """Configura logging para arquivo"""
         log_file = self.logs_dir / f"revivax_{datetime.now().strftime('%Y%m%d')}.log"
         
-        file_handler = logging.FileHandler(log_file, encoding='utf-8')
+        file_handler = logging.FileHandler(log_file, encoding='utf-8', delay=True)
         file_handler.setLevel(logging.INFO)
         
         formatter = logging.Formatter(

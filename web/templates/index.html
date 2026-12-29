@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="author" content="INformigados" />
     <link rel="author" href="https://informigados.com.br/" />
+    <script>
+      const storedTheme = localStorage.getItem('revivax-theme');
+      document.documentElement.dataset.theme = storedTheme === 'light' || storedTheme === 'dark'
+        ? storedTheme
+        : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    </script>
     <title>RevivaX - Recuperação de Arquivos</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/revivax-icon.svg') }}" />
     <script src="{{ url_for('static', filename='vendor/tailwindcss/tailwindcdn.js') }}"></script>
@@ -14,617 +20,517 @@
         theme: {
           extend: {
             colors: {
-              primary: "#0ea5e9",
-              secondary: "#6366f1",
-              accent: "#8b5cf6",
-              dark: "#0f172a",
-              darker: "#020617",
-              success: "#10b981",
-              warning: "#f59e0b",
-              danger: "#ef4444",
+              primary: "rgb(var(--primary) / <alpha-value>)",
+              dark: "rgb(var(--surface) / <alpha-value>)",
+              darker: "rgb(var(--canvas) / <alpha-value>)",
+              success: "rgb(var(--success) / <alpha-value>)",
+              warning: "rgb(var(--warning) / <alpha-value>)",
+              danger: "rgb(var(--danger) / <alpha-value>)",
+              gray: {
+                100: "rgb(var(--ink) / <alpha-value>)",
+                200: "rgb(var(--ink) / <alpha-value>)",
+                300: "rgb(var(--subtle) / <alpha-value>)",
+                400: "rgb(var(--muted) / <alpha-value>)",
+                500: "rgb(var(--muted) / <alpha-value>)",
+                600: "rgb(var(--control-line) / <alpha-value>)",
+                700: "rgb(var(--line) / <alpha-value>)",
+                800: "rgb(var(--raised) / <alpha-value>)",
+                900: "rgb(var(--canvas) / <alpha-value>)",
+              },
             },
           },
         },
       };
     </script>
-    <style>
-      body { font-family: Aptos, "Segoe UI Variable", "Segoe UI", sans-serif; }
-      .glass { background: rgba(15,23,42,0.8); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-      .progress-bar-initial { width:0%; }
-      .card-hover { transition:all 0.3s ease; }
-      .card-hover:hover { transform:translateY(-2px); box-shadow:0 20px 40px rgba(0,0,0,.3); }
-      .progress-bar { transition:width 0.5s ease; }
-      .pulse { animation:pulse 2s infinite; }
-      @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
-      .slide-in { animation:slideIn 0.3s ease; }
-      @keyframes slideIn { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
-      .fa-spin-slow { animation:fa-spin 2s infinite linear; }
-      .status-dot { width:8px;height:8px;border-radius:50%;display:inline-block; }
-      .status-healthy { background:#10b981;box-shadow:0 0 8px #10b981; }
-      .status-warning { background:#f59e0b;box-shadow:0 0 8px #f59e0b; }
-      .status-critical { background:#ef4444;box-shadow:0 0 8px #ef4444; }
-      .status-unknown { background:#6b7280; }
-      ::-webkit-scrollbar { width:8px;height:8px; }
-      ::-webkit-scrollbar-track { background:#0f172a; }
-      ::-webkit-scrollbar-thumb { background:#334155;border-radius:4px; }
-      ::-webkit-scrollbar-thumb:hover { background:#475569; }
-      .gauge-ring { transform:rotate(-90deg);transform-origin:50% 50%; }
-      .lang-dropdown { position:relative; }
-      .lang-menu { display:none;position:absolute;right:0;top:calc(100%+8px);background:#0f172a;border:1px solid #1e293b;border-radius:8px;min-width:160px;z-index:60;overflow:hidden; }
-      .lang-menu.open { display:block; }
-      .lang-menu button { width:100%;text-align:left;padding:8px 14px;font-size:13px;color:#cbd5e1; transition:background 0.15s; }
-      .lang-menu button:hover { background:#1e293b; }
-      .lang-menu button.active { color:#0ea5e9; font-weight:600; }
-      .scan-badge { animation:pulseBadge 1.5s ease-in-out infinite; }
-      @keyframes pulseBadge { 0%,100%{opacity:1} 50%{opacity:.5} }
-      .scan-indicator-desktop.is-visible { display: none; }
-      .scan-indicator-mobile.is-visible { display: inline-flex; }
-      @media (min-width: 1280px) {
-        .scan-indicator-desktop.is-visible { display: flex; }
-        .scan-indicator-mobile.is-visible { display: none; }
-      }
-      .brand-logo {
-        display: block;
-        width: 100%;
-        height: auto;
-      }
-      .brand-home {
-        width: clamp(112px, 21vw, 148px);
-        min-width: 0;
-      }
-      .mobile-nav-panel {
-        max-height: 0;
-        overflow: hidden;
-        transition: max-height 0.25s ease;
-      }
-      .mobile-nav-panel.open {
-        max-height: 24rem;
-      }
-      .scan-results-table {
-        min-width: 720px;
-      }
-      @media (max-width: 767px) {
-        .dashboard-scan-banner-stack {
-          flex-direction: column;
-          align-items: flex-start;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css') }}" />
   </head>
-  <body class="bg-darker text-gray-100 min-h-screen">
-
-    <nav class="glass fixed top-0 left-0 right-0 z-50 border-b border-gray-800">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between h-16 gap-3">
-          <a class="brand-home" href="#dashboard" onclick="showSection('dashboard'); return false;">
-            <img class="brand-logo" src="{{ url_for('static', filename='images/revivax-logo-dark.svg') }}" width="218" height="64" alt="RevivaX" />
-          </a>
-
-          <div class="hidden xl:flex items-center space-x-2">
-            <button onclick="showSection('dashboard')" class="nav-btn px-3 py-2 rounded-lg hover:bg-gray-800 transition text-sm" data-section="dashboard">
-              <i class="fas fa-chart-pie mr-1.5"></i><span data-i18n="nav.dashboard">Dashboard</span>
-            </button>
-            <button onclick="showSection('recovery')" class="nav-btn px-3 py-2 rounded-lg hover:bg-gray-800 transition text-sm" data-section="recovery">
-              <i class="fas fa-magnifying-glass mr-1.5"></i><span data-i18n="nav.recovery">Recuperação</span>
-            </button>
-            <button onclick="showSection('smart')" class="nav-btn px-3 py-2 rounded-lg hover:bg-gray-800 transition text-sm" data-section="smart">
-              <i class="fas fa-hard-drive mr-1.5"></i><span data-i18n="nav.smart">SMART</span>
-            </button>
-            <button onclick="showSection('logs')" class="nav-btn px-3 py-2 rounded-lg hover:bg-gray-800 transition text-sm" data-section="logs">
-              <i class="fas fa-file-lines mr-1.5"></i><span data-i18n="nav.logs">Logs</span>
-            </button>
-            <button onclick="showSection('about')" class="nav-btn px-3 py-2 rounded-lg hover:bg-gray-800 transition text-sm" data-section="about">
-              <i class="fas fa-circle-info mr-1.5"></i><span data-i18n="nav.about">Sobre</span>
-            </button>
-
-            <div data-scan-indicator="desktop" class="scan-indicator-desktop hidden items-center gap-2 px-3 py-1.5 bg-primary/15 border border-primary/30 rounded-lg text-xs text-primary font-medium cursor-pointer scan-badge" onclick="showSection('recovery')">
-              <i data-scan-indicator-icon class="fas fa-spinner fa-spin text-xs"></i>
-              <span data-scan-indicator-label data-i18n="nav.scanning">Varrendo...</span>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <div data-scan-indicator="mobile" class="scan-indicator-mobile hidden items-center justify-center px-2.5 py-1.5 bg-primary/15 border border-primary/30 rounded-lg text-xs text-primary font-medium cursor-pointer scan-badge" onclick="showSection('recovery')">
-              <i data-scan-indicator-icon class="fas fa-spinner fa-spin text-xs"></i>
-            </div>
-
-            <div class="lang-dropdown">
-              <button id="lang-btn" aria-label="Idioma" aria-controls="lang-menu" aria-expanded="false" data-i18n-label="nav.language" onclick="toggleLangMenu()" class="flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-700 hover:bg-gray-800 transition text-sm">
-                <span id="lang-flag">🇧🇷</span>
-                <span id="lang-code" class="hidden sm:inline font-medium">PT-BR</span>
-                <i class="fas fa-chevron-down text-xs text-gray-500"></i>
-              </button>
-              <div id="lang-menu" class="lang-menu">
-                <button onclick="setLanguage('pt-BR', this)" class="active"><span class="mr-2">🇧🇷</span>Português (Brasil)</button>
-                <button onclick="setLanguage('pt-PT', this)"><span class="mr-2">🇵🇹</span>Português (Portugal)</button>
-                <button onclick="setLanguage('en', this)"><span class="mr-2">🇺🇸</span>English</button>
-                <button onclick="setLanguage('es', this)"><span class="mr-2">🇪🇸</span>Español</button>
-              </div>
-            </div>
-
-            <button id="mobile-nav-toggle" onclick="toggleMobileNav(event)" class="xl:hidden w-11 h-11 rounded-xl border border-gray-700 hover:bg-gray-800 transition flex items-center justify-center text-gray-200" aria-label="Menu de navega??o" data-i18n-label="nav.menu" aria-controls="mobile-nav-panel" aria-expanded="false">
-              <i class="fas fa-bars"></i>
-            </button>
+  <body class="app-shell">
+    <a class="skip-link" href="#workspace" data-i18n="nav.skip">Ir para o conteúdo</a>
+    <header class="app-header">
+      <a class="brand-home" href="#workspace" onclick="showSection('dashboard'); return false;">
+        <img class="brand-logo brand-logo-dark" src="{{ url_for('static', filename='images/revivax-logo-dark.svg') }}" width="218" height="64" alt="RevivaX" />
+        <img class="brand-logo brand-logo-light" src="{{ url_for('static', filename='images/revivax-logo-light.svg') }}" width="218" height="64" alt="RevivaX" />
+      </a>
+      <div class="header-tools">
+        <button type="button" id="theme-toggle" class="control-button" aria-label="Usar tema claro" onclick="toggleTheme()">
+          <i class="fas fa-sun" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-scan-indicator="header" class="scan-indicator hidden" onclick="showSection('recovery')">
+          <i data-scan-indicator-icon class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+          <span data-scan-indicator-label data-i18n="nav.scanning">Varrendo...</span>
+        </button>
+        <span class="header-mode"><i class="fas fa-shield-halved" aria-hidden="true"></i><span data-i18n="system.readOnly">Somente leitura</span></span>
+        <div class="lang-dropdown">
+          <button type="button" id="lang-btn" class="control-button language-button" aria-label="Idioma" aria-controls="lang-menu" aria-expanded="false" data-i18n-label="nav.language" onclick="toggleLangMenu()">
+            <i class="fas fa-globe" aria-hidden="true"></i>
+            <span id="lang-code">PT-BR</span>
+            <i class="fas fa-chevron-down control-chevron" aria-hidden="true"></i>
+          </button>
+          <div id="lang-menu" class="lang-menu">
+            <button type="button" lang="pt-BR" onclick="setLanguage('pt-BR', this)">Português (Brasil)</button>
+            <button type="button" lang="pt-PT" onclick="setLanguage('pt-PT', this)">Português (Portugal)</button>
+            <button type="button" lang="en" onclick="setLanguage('en', this)">English</button>
+            <button type="button" lang="es" onclick="setLanguage('es', this)">Español</button>
           </div>
         </div>
-
-        <div id="mobile-nav-panel" inert class="mobile-nav-panel xl:hidden border-t border-gray-800">
-          <div class="py-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button onclick="showSection('dashboard')" class="nav-btn w-full px-4 py-3 rounded-xl hover:bg-gray-800 transition text-sm text-left" data-section="dashboard">
-              <i class="fas fa-chart-pie mr-2"></i><span data-i18n="nav.dashboard">Dashboard</span>
-            </button>
-            <button onclick="showSection('recovery')" class="nav-btn w-full px-4 py-3 rounded-xl hover:bg-gray-800 transition text-sm text-left" data-section="recovery">
-              <i class="fas fa-magnifying-glass mr-2"></i><span data-i18n="nav.recovery">Recuperação</span>
-            </button>
-            <button onclick="showSection('smart')" class="nav-btn w-full px-4 py-3 rounded-xl hover:bg-gray-800 transition text-sm text-left" data-section="smart">
-              <i class="fas fa-hard-drive mr-2"></i><span data-i18n="nav.smart">SMART</span>
-            </button>
-            <button onclick="showSection('logs')" class="nav-btn w-full px-4 py-3 rounded-xl hover:bg-gray-800 transition text-sm text-left" data-section="logs">
-              <i class="fas fa-file-lines mr-2"></i><span data-i18n="nav.logs">Logs</span>
-            </button>
-            <button onclick="showSection('about')" class="nav-btn w-full px-4 py-3 rounded-xl hover:bg-gray-800 transition text-sm text-left sm:col-span-2" data-section="about">
-              <i class="fas fa-circle-info mr-2"></i><span data-i18n="nav.about">Sobre</span>
-            </button>
-          </div>
-        </div>
+        <button type="button" id="mobile-nav-toggle" class="control-button menu-toggle" onclick="toggleMobileNav(event)" aria-label="Menu de navegação" data-i18n-label="nav.menu" aria-controls="mobile-nav-panel" aria-expanded="false">
+          <i class="fas fa-bars" aria-hidden="true"></i>
+        </button>
       </div>
-    </nav>
-
-    <main class="pt-20 pb-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-
-      <section id="dashboard-section" class="section">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold mb-2" data-i18n="dashboard.title">Dashboard</h1>
-          <p class="text-gray-400" data-i18n="dashboard.subtitle">Visão geral do sistema e estatísticas</p>
+    </header>
+    <aside class="app-sidebar" id="mobile-nav-panel">
+      <nav class="workspace-nav" data-i18n-label="nav.menu" aria-label="Menu de navegação">
+        <div class="workspace-nav-primary">
+          <button type="button" onclick="showSection('dashboard')" class="nav-btn" data-section="dashboard" aria-current="page">
+            <i class="fas fa-table-columns" aria-hidden="true"></i><span data-i18n="nav.dashboard">Visão geral</span>
+          </button>
+          <button type="button" onclick="showSection('recovery')" class="nav-btn" data-section="recovery">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span data-i18n="nav.recovery">Recuperação</span>
+          </button>
+          <button type="button" onclick="showSection('smart')" class="nav-btn" data-section="smart">
+            <i class="fas fa-heart-pulse" aria-hidden="true"></i><span data-i18n="nav.smart">SMART</span>
+          </button>
+          <button type="button" onclick="showSection('logs')" class="nav-btn" data-section="logs">
+            <i class="fas fa-file-lines" aria-hidden="true"></i><span data-i18n="nav.logs">Logs</span>
+          </button>
         </div>
+        <button type="button" onclick="showSection('about')" class="nav-btn nav-about" data-section="about">
+          <i class="fas fa-circle-info" aria-hidden="true"></i><span data-i18n="nav.about">Sobre</span>
+        </button>
+      </nav>
+    </aside>
 
-        <div id="dashboard-scan-banner" class="hidden mb-6 p-4 bg-primary/10 border border-primary/30 rounded-xl flex items-center justify-between gap-4 dashboard-scan-banner-stack">
-          <div class="flex items-center gap-4">
-            <div class="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center" id="dashboard-scan-icon-container">
-              <i class="fas fa-magnifying-glass text-primary text-lg fa-spin-slow" id="dashboard-scan-icon"></i>
-            </div>
-            <div>
-              <div class="font-semibold text-primary" id="dashboard-scan-title" data-i18n="dashboard.scanRunning">Varredura em andamento</div>
-              <div id="dashboard-scan-msg" class="text-sm text-gray-400 mt-0.5" data-i18n="common.starting">Iniciando...</div>
-            </div>
-          </div>
-          <div class="flex items-center gap-3">
-            <div id="dashboard-scan-pct" class="text-2xl font-bold text-primary">0%</div>
-            <button id="dashboard-scan-btn" onclick="showSection('recovery')" class="px-4 py-2 bg-primary/20 hover:bg-primary/30 text-primary rounded-lg text-sm transition font-medium">
-              <i class="fas fa-arrow-right mr-1"></i><span data-i18n="dashboard.viewDetails">Ver detalhes</span>
-            </button>
-          </div>
-        </div>
+    <div class="app-stage">
+      <main id="workspace" class="workspace" tabindex="-1">
+        <section id="dashboard-section" class="section">
+          <header class="page-heading">
+            <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="dashboard.title">Visão geral</h1>
+            <p class="text-gray-400" data-i18n="dashboard.subtitle">Visão geral do sistema e estatísticas</p>
+          </header>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div class="bg-dark rounded-xl p-6 border border-gray-800 card-hover">
-            <div class="flex items-center justify-between mb-4">
-              <div class="w-12 h-12 bg-primary/20 rounded-lg flex items-center justify-center">
-                <i class="fas fa-hard-drive text-primary text-xl"></i>
+          <div id="dashboard-scan-banner" class="hidden mb-6 p-4 bg-primary/10 border border-primary/30 rounded-xl flex items-center justify-between gap-4 dashboard-scan-banner-stack">
+            <div class="flex items-center gap-4">
+              <div class="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center" id="dashboard-scan-icon-container">
+                <i class="fas fa-magnifying-glass text-primary text-lg fa-spin-slow" id="dashboard-scan-icon"></i>
               </div>
-              <span class="text-xs text-gray-500" data-i18n="stats.total">Total</span>
-            </div>
-            <h3 class="text-2xl font-bold" id="total-drives">-</h3>
-            <p class="text-sm text-gray-400" data-i18n="dashboard.drivesDetected">Drives detectados</p>
-          </div>
-
-          <div class="bg-dark rounded-xl p-6 border border-gray-800 card-hover">
-            <div class="flex items-center justify-between mb-4">
-              <div class="w-12 h-12 bg-success/20 rounded-lg flex items-center justify-center">
-                <i class="fas fa-check-circle text-success text-xl"></i>
-              </div>
-              <span class="text-xs text-gray-500" data-i18n="stats.healthy">Saudáveis</span>
-            </div>
-            <h3 class="text-2xl font-bold" id="healthy-drives">-</h3>
-            <p class="text-sm text-gray-400" data-i18n="dashboard.drivesOk">Drives em bom estado</p>
-          </div>
-
-          <div class="bg-dark rounded-xl p-6 border border-gray-800 card-hover">
-            <div class="flex items-center justify-between mb-4">
-              <div class="w-12 h-12 bg-warning/20 rounded-lg flex items-center justify-center">
-                <i class="fas fa-exclamation-triangle text-warning text-xl"></i>
-              </div>
-              <span class="text-xs text-gray-500" data-i18n="stats.alert">Alerta</span>
-            </div>
-            <h3 class="text-2xl font-bold" id="warning-drives">-</h3>
-            <p class="text-sm text-gray-400" data-i18n="dashboard.drivesAlert">Drives com alertas</p>
-          </div>
-
-          <div class="bg-dark rounded-xl p-6 border border-gray-800 card-hover">
-            <div class="flex items-center justify-between mb-4">
-              <div class="w-12 h-12 bg-accent/20 rounded-lg flex items-center justify-center">
-                <i class="fas fa-file-arrow-up text-accent text-xl"></i>
-              </div>
-              <span class="text-xs text-gray-500" data-i18n="stats.recovered">Recuperados</span>
-            </div>
-            <h3 class="text-2xl font-bold" id="recovered-files">-</h3>
-            <p class="text-sm text-gray-400" data-i18n="dashboard.filesRecovered">Arquivos recuperados</p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div class="bg-dark rounded-xl p-6 border border-gray-800">
-            <h3 class="text-lg font-semibold mb-4" data-i18n="dashboard.quickActions">Ações Rápidas</h3>
-            <div class="grid grid-cols-2 gap-4">
-              <button onclick="prepareNewScan()" class="p-4 bg-primary/10 hover:bg-primary/20 border border-primary/30 rounded-lg transition text-left">
-                <i class="fas fa-magnifying-glass text-primary text-2xl mb-2"></i>
-                <h4 class="font-medium" data-i18n="actions.newScan">Nova Varredura</h4>
-                <p class="text-sm text-gray-400" data-i18n="actions.startRecovery">Iniciar recuperação</p>
-              </button>
-              <button onclick="showSection('smart')" class="p-4 bg-success/10 hover:bg-success/20 border border-success/30 rounded-lg transition text-left">
-                <i class="fas fa-heartbeat text-success text-2xl mb-2"></i>
-                <h4 class="font-medium" data-i18n="actions.checkSmart">Verificar SMART</h4>
-                <p class="text-sm text-gray-400" data-i18n="actions.diskHealth">Saúde dos discos</p>
-              </button>
-            </div>
-          </div>
-
-          <div class="bg-dark rounded-xl p-6 border border-gray-800">
-            <h3 class="text-lg font-semibold mb-4" data-i18n="dashboard.systemStatus">Status do Sistema</h3>
-            <div class="space-y-3">
-              <div class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg">
-                <span class="text-gray-400" data-i18n="system.smartMonitor">Monitor SMART</span>
-                <span id="smart-status" class="px-2 py-1 rounded text-xs font-medium" data-i18n="system.checking">Verificando...</span>
-              </div>
-              <div class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg">
-                <span class="text-gray-400" data-i18n="system.mode">Modo de Operação</span>
-                <span class="px-2 py-1 bg-success/20 text-success rounded text-xs font-medium" data-i18n="system.readOnly">Somente Leitura</span>
-              </div>
-              <div class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg">
-                <span class="text-gray-400" data-i18n="system.version">Versão</span>
-                <span class="text-gray-300">{{ version }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="recovery-section" class="section hidden">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold mb-2" data-i18n="recovery.title">Recuperação de Arquivos</h1>
-          <p class="text-gray-400" data-i18n="recovery.subtitle">Varredura profunda e recuperação de dados</p>
-        </div>
-
-        <div class="bg-dark rounded-xl p-6 border border-gray-800 mb-6">
-          <h3 class="text-lg font-semibold mb-4" data-i18n="recovery.config">Configuração da Varredura</h3>
-
-          <div class="flex flex-col xl:flex-row xl:items-start gap-3 mb-4">
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <span class="text-sm text-gray-400" data-i18n="recovery.source">Origem:</span>
-              <div class="flex rounded-lg overflow-hidden border border-gray-700">
-                <button id="src-btn-drive" onclick="setScanSource('drive')"
-                  class="px-4 py-1.5 text-sm font-medium bg-primary/20 text-primary transition">
-                  <i class="fas fa-hard-drive mr-1"></i><span data-i18n="recovery.sourceDrive">Drive</span>
-                </button>
-                <button id="src-btn-folder" onclick="setScanSource('folder')"
-                  class="px-4 py-1.5 text-sm font-medium bg-gray-800 text-gray-400 hover:bg-gray-700 transition">
-                  <i class="fas fa-folder-open mr-1"></i><span data-i18n="recovery.sourcePath">Pasta ou imagem</span>
-                </button>
-              </div>
-            </div>
-            <div id="folder-scan-note" class="hidden xl:flex-1 rounded-lg border border-gray-700 bg-gray-800/70 px-3 py-3">
-              <div id="folder-scan-note-title" class="text-sm font-semibold text-primary"></div>
-              <p id="folder-scan-note-body" class="mt-1 text-xs text-gray-300"></p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            <div id="src-drive-panel" class="sm:col-span-2 xl:col-span-1">
-              <label class="block text-sm text-gray-400 mb-2" data-i18n="recovery.drive">Drive</label>
-              <select id="scan-drive" title="Selecionar drive para varredura"
-                class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary">
-                <option value="" data-i18n="recovery.selectDrive">Selecione um drive...</option>
-              </select>
-            </div>
-            <div id="src-folder-panel" class="hidden sm:col-span-2 xl:col-span-1">
-              <label class="block text-sm text-gray-400 mb-2" for="scan-folder-path" data-i18n="recovery.folderPath">Pasta ou imagem de disco</label>
-              <div class="flex gap-2">
-                <input id="scan-folder-path" type="text" placeholder="Ex: C:\\Users\\Fulano\\Documentos"
-                  class="min-w-0 flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono"
-                />
-                <button id="browse-folder-btn" onclick="browseFolderNative()" title="Selecionar pasta"
-                  class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition flex-shrink-0">
-                  <i class="fas fa-folder-open"></i>
-                </button>
-              </div>
-            </div>
-            <input type="hidden" id="scan-source" value="drive">
-            <div>
-              <label class="block text-sm text-gray-400 mb-2" data-i18n="recovery.mode">Modo</label>
-              <select id="scan-mode" title="Selecionar modo de varredura"
-                class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary">
-                <option value="quick" data-i18n="recovery.quick">Varredura Rápida</option>
-                <option value="deep" data-i18n="recovery.deep">Varredura Profunda</option>
-              </select>
-            </div>
-            <div class="flex items-end sm:col-span-2 xl:col-span-1">
-              <button onclick="startScan()" id="start-scan-btn"
-                class="w-full bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 text-white font-medium py-2 px-4 rounded-lg transition">
-                <i class="fas fa-play mr-2"></i><span data-i18n="recovery.start">Iniciar Varredura</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="forensic-image-panel" class="mt-4 rounded-lg border border-gray-700 bg-gray-800/50 px-4 py-3">
-            <label class="flex items-start gap-3 cursor-pointer">
-              <input id="forensic-image-first" type="checkbox"
-                class="mt-1 h-4 w-4 rounded border-gray-600 bg-gray-900 text-primary focus:ring-primary"
-                onchange="toggleForensicImageOptions()">
-              <span class="min-w-0">
-                <span class="block text-sm font-medium text-gray-200" data-i18n="image.firstLabel">Criar imagem forense antes da varredura</span>
-                <span class="block text-xs text-gray-400 mt-0.5" data-i18n="image.firstHint">Copia a origem para um .img e executa a varredura sobre a imagem gerada.</span>
-              </span>
-            </label>
-            <div id="forensic-image-options" class="hidden mt-3 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end">
               <div>
-                <label class="block text-sm text-gray-400 mb-2" data-i18n="image.outputFolder">Pasta de destino da imagem</label>
-                <input id="forensic-image-dir" type="text" placeholder="Ex.: D:\Casos\RevivaX"
-                  class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono">
+                <div class="font-semibold text-primary" id="dashboard-scan-title" data-i18n="dashboard.scanRunning">Varredura em andamento</div>
+                <div id="dashboard-scan-msg" class="text-sm text-gray-400 mt-0.5" data-i18n="common.starting">Iniciando...</div>
               </div>
-              <button id="browse-image-folder-btn" onclick="browseImageFolderNative()" type="button"
-                class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition">
-                <i class="fas fa-folder-open mr-1"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <div id="dashboard-scan-pct" class="text-2xl font-bold text-primary">0%</div>
+              <button id="dashboard-scan-btn" onclick="showSection('recovery')" class="px-4 py-2 bg-primary/20 hover:bg-primary/30 text-primary rounded-lg text-sm transition font-medium">
+                <i class="fas fa-arrow-right mr-1"></i><span data-i18n="dashboard.viewDetails">Ver detalhes</span>
               </button>
             </div>
           </div>
 
-          <div class="mt-4">
-            <label class="block text-sm text-gray-400 mb-2" data-i18n="recovery.fileTypes">Tipos de Arquivo</label>
-            <div id="file-types-container" class="flex flex-wrap gap-2">
-              <span class="text-gray-500 text-sm" data-i18n="common.loading">Carregando...</span>
-            </div>
-          </div>
-
-          <div id="estimate-container" class="mt-4 p-4 bg-gray-800/50 rounded-lg hidden">
-            <div class="flex items-center justify-between">
-              <div>
-                <h4 class="font-medium" data-i18n="recovery.estimate">Estimativa de Recuperação</h4>
-                <p id="estimate-text" class="text-sm text-gray-400"></p>
-              </div>
-              <div id="estimate-badge" class="px-3 py-1 rounded-full text-sm font-medium"></div>
-            </div>
-          </div>
-        </div>
-
-        <div id="scan-progress" class="bg-dark rounded-xl p-6 border border-gray-800 mb-6 hidden">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-semibold" data-i18n="recovery.progress">Progresso da Varredura</h3>
-            <div class="flex space-x-2">
-              <button onclick="pauseScan()" id="pause-btn"
-                class="px-3 py-1 bg-warning/20 text-warning rounded-lg text-sm hover:bg-warning/30 transition">
-                <i class="fas fa-pause mr-1"></i><span data-i18n="recovery.pause">Pausar</span>
-              </button>
-              <button onclick="stopScan()"
-                id="stop-btn"
-                class="px-3 py-1 bg-danger/20 text-danger rounded-lg text-sm hover:bg-danger/30 transition">
-                <i class="fas fa-stop mr-1"></i><span data-i18n="recovery.stop">Parar</span>
+          <div class="scan-promotion">
+            <div class="scan-promotion-content">
+              <h2 data-i18n="dashboard.scanTitle">Encontre arquivos perdidos</h2>
+              <p data-i18n="dashboard.scanDescription">Examine uma unidade, pasta ou imagem de disco e escolha os arquivos que deseja recuperar.</p>
+              <button type="button" onclick="prepareNewScan()" class="primary-button">
+                <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span data-i18n="actions.newScan">Nova varredura</span>
+                <i class="fas fa-arrow-right" aria-hidden="true"></i>
               </button>
             </div>
+            <div class="scan-art" aria-hidden="true"><div class="scan-art-tile"><i class="fas fa-hard-drive"></i></div></div>
           </div>
-          <div class="mb-2">
-            <div class="flex justify-between text-sm mb-1 mt-2">
-              <span id="progress-message" class="text-gray-400 font-medium" data-i18n="common.starting">Iniciando...</span>
-              <span id="progress-percent" class="text-primary font-bold">0%</span>
-            </div>
-            <div class="w-full bg-gray-700 rounded-full h-3 overflow-hidden shadow-inner">
-              <div id="progress-bar"
-                class="bg-gradient-to-r from-primary to-secondary h-3 rounded-full transition-all duration-300 ease-out progress-bar-initial relative overflow-hidden">
-                <div class="absolute inset-0 bg-white/10 animate-pulse"></div>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <div id="scan-results" class="bg-dark rounded-xl border border-gray-800 hidden">
-          <div class="p-6 border-b border-gray-800">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <h3 class="text-lg font-semibold" data-i18n="recovery.found">Arquivos Encontrados</h3>
-                <p id="scan-results-meta" class="text-sm text-gray-400 mt-1 hidden"></p>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" id="btn-select-page" onclick="togglePageSelection()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition" data-i18n="recovery.selectPage">Selecionar página</button>
-                <button type="button" id="btn-select-all-results" onclick="toggleAllFilteredFiles()" class="px-3 py-1 bg-primary/20 text-primary hover:bg-primary/30 rounded-lg text-sm transition" data-i18n="recovery.selectAll">Selecionar todos</button>
-                <div class="relative">
-                  <button type="button" id="results-filter-toggle" onclick="toggleResultsMenu(event)" aria-expanded="false" aria-controls="results-filter-menu" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition flex items-center">
-                    <i class="fas fa-filter mr-1"></i><span data-i18n="recovery.filter">Filtrar & Ordenar</span>
-                    <i class="fas fa-chevron-down ml-2 text-xs"></i>
-                  </button>
-                  <div id="results-filter-menu" class="absolute right-0 mt-2 w-56 bg-gray-800 border border-gray-700 rounded-lg shadow-xl hidden z-50 py-2">
-                    <div class="px-4 py-1 text-xs font-semibold text-gray-500 uppercase" data-i18n="filter.category">Categoria</div>
-                    <button type="button" onclick="applySelectionFilter('all')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="filter.allTypes">Todos os tipos</button>
-                    <button type="button" onclick="applySelectionFilter('image')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="category.images">Imagens</button>
-                    <button type="button" onclick="applySelectionFilter('video')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="category.videos">Vídeos</button>
-                    <button type="button" onclick="applySelectionFilter('audio')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="category.audio">Áudio</button>
-                    <button type="button" onclick="applySelectionFilter('document')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="category.documents">Documentos</button>
-                    <button type="button" onclick="applySelectionFilter('archive')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="category.archives">Arquivos compactados</button>
-                    <div class="border-t border-gray-700 my-1"></div>
-                    <div class="px-4 py-1 text-xs font-semibold text-gray-500 uppercase" data-i18n="filter.sort">Ordenação</div>
-                    <button type="button" onclick="applySelectionSort('confidence_desc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="filter.byConfidence">Maior confiança</button>
-                    <button type="button" onclick="applySelectionSort('size_desc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="filter.byLargest">Maior tamanho</button>
-                    <button type="button" onclick="applySelectionSort('size_asc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-white w-full text-left" data-i18n="filter.bySmallest">Menor tamanho</button>
-                  </div>
+          <section class="dashboard-metrics">
+            <h2 class="panel-heading" data-i18n="dashboard.activity">Resumo da atividade</h2>
+            <dl class="metric-grid">
+                <div class="metric-item">
+                  <dt><i class="fas fa-hard-drive" aria-hidden="true"></i><span data-i18n="dashboard.drivesDetected">Unidades detectadas</span></dt>
+                  <dd id="total-drives">—</dd>
                 </div>
-                <button type="button" id="btn-recover" onclick="recoverSelected()" class="px-3 py-1 bg-success/20 text-success hover:bg-success/30 rounded-lg text-sm transition">
-                  <i class="fas fa-download mr-1"></i><span data-i18n="recovery.recoverSelected">Recuperar Selecionados</span>
+                <div class="metric-item tone-success">
+                  <dt><i class="fas fa-circle-check" aria-hidden="true"></i><span data-i18n="dashboard.drivesOk">Unidades saudáveis</span></dt>
+                  <dd id="healthy-drives">—</dd>
+                </div>
+                <div class="metric-item tone-warning">
+                  <dt><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span data-i18n="dashboard.drivesAlert">Unidades com alertas</span></dt>
+                  <dd id="warning-drives">—</dd>
+                </div>
+                <div class="metric-item">
+                  <dt><i class="fas fa-file-circle-check" aria-hidden="true"></i><span data-i18n="dashboard.filesRecovered">Arquivos recuperados</span></dt>
+                  <dd id="recovered-files">—</dd>
+                </div>
+            </dl>
+          </section>
+
+          <div class="dashboard-details">
+            <section class="utility-panel">
+              <h2 class="panel-heading" data-i18n="dashboard.quickActions">Ações rápidas</h2>
+              <button type="button" onclick="showSection('smart')" class="utility-action">
+                <span class="utility-icon"><i class="fas fa-heart-pulse" aria-hidden="true"></i></span>
+                <span><strong data-i18n="actions.checkSmart">Verificar SMART</strong><small data-i18n="actions.diskHealth">Saúde dos discos</small></span>
+                <i class="fas fa-chevron-right utility-arrow" aria-hidden="true"></i>
+              </button>
+              <button type="button" onclick="showSection('logs')" class="utility-action">
+                <span class="utility-icon"><i class="fas fa-file-lines" aria-hidden="true"></i></span>
+                <span><strong data-i18n="nav.logs">Logs</strong><small data-i18n="logs.subtitle">Histórico de operações e eventos</small></span>
+                <i class="fas fa-chevron-right utility-arrow" aria-hidden="true"></i>
+              </button>
+            </section>
+            <section class="utility-panel">
+              <h2 class="panel-heading" data-i18n="dashboard.systemStatus">Status do sistema</h2>
+              <dl class="status-list">
+                <div><dt data-i18n="system.smartMonitor">Monitor SMART</dt><dd><span id="smart-status" class="status-pill" data-i18n="system.checking">Verificando...</span></dd></div>
+                <div><dt data-i18n="system.mode">Modo de operação</dt><dd><span class="status-pill tone-success" data-i18n="system.readOnly">Somente leitura</span></dd></div>
+                <div><dt data-i18n="system.version">Versão</dt><dd class="font-mono">{{ version }}</dd></div>
+              </dl>
+            </section>
+          </div>
+        </section>
+
+        <section id="recovery-section" class="section hidden">
+          <header class="page-heading">
+            <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="recovery.title">Recuperação de Arquivos</h1>
+            <p class="text-gray-400" data-i18n="recovery.subtitle">Varredura profunda e recuperação de dados</p>
+          </header>
+
+          <div class="workspace-panel scan-setup">
+            <h2 class="panel-heading" data-i18n="recovery.config">Configuração da varredura</h2>
+
+            <div class="source-options">
+              <div class="source-picker">
+                <span class="text-sm text-gray-400" data-i18n="recovery.source">Origem:</span>
+                <div class="segmented-control">
+                  <button id="src-btn-drive" onclick="setScanSource('drive')" class="segment-button">
+                    <i class="fas fa-hard-drive mr-1"></i><span data-i18n="recovery.sourceDrive">Drive</span>
+                  </button>
+                  <button id="src-btn-folder" onclick="setScanSource('folder')" class="segment-button">
+                    <i class="fas fa-folder-open mr-1"></i><span data-i18n="recovery.sourcePath">Pasta ou imagem</span>
+                  </button>
+                </div>
+              </div>
+              <div id="folder-scan-note" class="hidden inline-notice">
+                <div id="folder-scan-note-title" class="text-sm font-semibold text-primary"></div>
+                <p id="folder-scan-note-body" class="mt-1 text-xs text-gray-300"></p>
+              </div>
+            </div>
+
+            <div class="scan-fields">
+              <div id="src-drive-panel" class="min-w-0">
+                <label class="field-label" for="scan-drive" data-i18n="recovery.drive">Drive</label>
+                <select id="scan-drive" title="Selecionar drive para varredura"
+                  class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary">
+                  <option value="" data-i18n="recovery.selectDrive">Selecione uma unidade...</option>
+                </select>
+              </div>
+              <div id="src-folder-panel" class="hidden min-w-0">
+                <label class="field-label" for="scan-folder-path" data-i18n="recovery.folderPath">Pasta ou imagem de disco</label>
+                <div class="flex gap-2">
+                  <input id="scan-folder-path" type="text" placeholder="Ex: C:\\Users\\Fulano\\Documentos"
+                    class="min-w-0 flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono"
+                  />
+                  <button id="browse-folder-btn" onclick="browseFolderNative()" title="Selecionar pasta"
+                    class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition flex-shrink-0">
+                    <i class="fas fa-folder-open"></i>
+                  </button>
+                </div>
+              </div>
+              <input type="hidden" id="scan-source" value="drive">
+              <div>
+                <label class="field-label" for="scan-mode" data-i18n="recovery.mode">Modo</label>
+                <select id="scan-mode" title="Selecionar modo de varredura"
+                  class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary">
+                  <option value="quick" data-i18n="recovery.quick">Varredura Rápida</option>
+                  <option value="deep" data-i18n="recovery.deep">Varredura Profunda</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="forensic-image-panel" class="inline-notice scan-imaging">
+              <label class="flex items-start gap-3 cursor-pointer">
+                <input id="forensic-image-first" type="checkbox"
+                  class="mt-1 h-4 w-4 rounded border-gray-600 bg-gray-900 text-primary focus:ring-primary"
+                  onchange="toggleForensicImageOptions()">
+                <span class="min-w-0">
+                  <span class="block text-sm font-medium text-gray-200" data-i18n="image.firstLabel">Criar imagem forense antes da varredura</span>
+                  <span class="block text-xs text-gray-400 mt-0.5" data-i18n="image.firstHint">Copia a origem para um .img e executa a varredura sobre a imagem gerada.</span>
+                </span>
+              </label>
+              <div id="forensic-image-options" class="hidden mt-3 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end">
+                <div>
+                  <label class="field-label" for="forensic-image-dir" data-i18n="image.outputFolder">Pasta de destino da imagem</label>
+                  <input id="forensic-image-dir" type="text" placeholder="Ex.: D:\Casos\RevivaX"
+                    class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono">
+                </div>
+                <button id="browse-image-folder-btn" onclick="browseImageFolderNative()" type="button"
+                  class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition">
+                  <i class="fas fa-folder-open mr-1"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="scan-file-types">
+              <h3 class="field-label" data-i18n="recovery.fileTypes">Tipos de arquivo</h3>
+              <div id="file-types-container" class="flex flex-wrap gap-2">
+                <span class="text-gray-500 text-sm" data-i18n="common.loading">Carregando...</span>
+              </div>
+            </div>
+
+            <div id="estimate-container" class="mt-4 p-4 bg-gray-800/50 rounded-lg hidden">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h4 class="font-medium" data-i18n="recovery.estimate">Estimativa de Recuperação</h4>
+                  <p id="estimate-text" class="text-sm text-gray-400"></p>
+                </div>
+                <div id="estimate-badge" class="px-3 py-1 rounded-full text-sm font-medium"></div>
+              </div>
+            </div>
+            <div class="scan-actions">
+              <button type="button" onclick="startScan()" id="start-scan-btn" class="primary-button">
+                <i class="fas fa-play" aria-hidden="true"></i><span data-i18n="recovery.start">Iniciar varredura</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="scan-progress" class="workspace-panel scan-progress hidden">
+            <div class="panel-toolbar">
+              <h2 class="panel-heading" data-i18n="recovery.progress">Progresso da varredura</h2>
+              <div class="flex space-x-2">
+                <button onclick="pauseScan()" id="pause-btn"
+                  class="px-3 py-1 bg-warning/20 text-warning rounded-lg text-sm hover:bg-warning/30 transition">
+                  <i class="fas fa-pause mr-1"></i><span data-i18n="recovery.pause">Pausar</span>
+                </button>
+                <button onclick="stopScan()"
+                  id="stop-btn"
+                  class="px-3 py-1 bg-danger/20 text-danger rounded-lg text-sm hover:bg-danger/30 transition">
+                  <i class="fas fa-stop mr-1"></i><span data-i18n="recovery.stop">Parar</span>
+                </button>
+              </div>
+            </div>
+            <div class="mb-2">
+              <div class="flex justify-between text-sm mb-1 mt-2">
+                <span id="progress-message" role="status" class="text-gray-400 font-medium" data-i18n="common.starting">Iniciando...</span>
+                <span id="progress-percent" class="text-primary font-bold">0%</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-label="recovery.progress" aria-label="Progresso da varredura">
+                <div id="progress-bar"
+                  class="progress-bar progress-bar-initial">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="scan-results" class="workspace-panel scan-results hidden">
+            <div class="p-6 border-b border-gray-800">
+              <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <h2 class="panel-heading" data-i18n="recovery.found">Arquivos encontrados</h2>
+                  <p id="scan-results-meta" class="text-sm text-gray-400 mt-1 hidden"></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="btn-select-page" onclick="togglePageSelection()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition" data-i18n="recovery.selectPage">Selecionar página</button>
+                  <button type="button" id="btn-select-all-results" onclick="toggleAllFilteredFiles()" class="px-3 py-1 bg-primary/20 text-primary hover:bg-primary/30 rounded-lg text-sm transition" data-i18n="recovery.selectAll">Selecionar todos</button>
+                  <div class="result-filter">
+                    <button type="button" id="results-filter-toggle" onclick="toggleResultsMenu(event)" aria-expanded="false" aria-controls="results-filter-menu" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition flex items-center">
+                      <i class="fas fa-filter mr-1"></i><span data-i18n="recovery.filter">Filtrar & Ordenar</span>
+                      <i class="fas fa-chevron-down ml-2 text-xs"></i>
+                    </button>
+                    <div id="results-filter-menu" class="results-popup absolute mt-2 w-56 bg-gray-800 border border-gray-700 rounded-lg shadow-xl hidden z-50 py-2">
+                      <div class="px-4 py-1 text-xs font-semibold text-gray-500 uppercase" data-i18n="filter.category">Categoria</div>
+                      <button type="button" onclick="applySelectionFilter('all')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="filter.allTypes">Todos os tipos</button>
+                      <button type="button" onclick="applySelectionFilter('image')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="category.images">Imagens</button>
+                      <button type="button" onclick="applySelectionFilter('video')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="category.videos">Vídeos</button>
+                      <button type="button" onclick="applySelectionFilter('audio')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="category.audio">Áudio</button>
+                      <button type="button" onclick="applySelectionFilter('document')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="category.documents">Documentos</button>
+                      <button type="button" onclick="applySelectionFilter('archive')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="category.archives">Arquivos compactados</button>
+                      <div class="border-t border-gray-700 my-1"></div>
+                      <div class="px-4 py-1 text-xs font-semibold text-gray-500 uppercase" data-i18n="filter.sort">Ordenação</div>
+                      <button type="button" onclick="applySelectionSort('confidence_desc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="filter.byConfidence">Maior confiança</button>
+                      <button type="button" onclick="applySelectionSort('size_desc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="filter.byLargest">Maior tamanho</button>
+                      <button type="button" onclick="applySelectionSort('size_asc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="filter.bySmallest">Menor tamanho</button>
+                    </div>
+                  </div>
+                  <button type="button" id="btn-recover" onclick="recoverSelected()" class="px-3 py-1 bg-success/20 text-success hover:bg-success/30 rounded-lg text-sm transition">
+                    <i class="fas fa-download mr-1"></i><span data-i18n="recovery.recoverSelected">Recuperar Selecionados</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="result-destination">
+              <label for="recovery-output-dir" class="block text-sm text-gray-300 mb-2" data-i18n="recovery.outputFolder">Destino da recuperação</label>
+              <div class="flex flex-wrap gap-2">
+                <input id="recovery-output-dir" type="text" autocomplete="off"
+                  class="min-w-0 flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono focus:border-primary focus:outline-none">
+                <button type="button" onclick="browseFolderNative('recovery-output-dir')"
+                  class="rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm hover:bg-gray-600">
+                  <i class="fas fa-folder-open mr-1" aria-hidden="true"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
+                </button>
+              </div>
+              <p id="recovery-errors" role="alert" class="hidden mt-2 max-h-28 overflow-auto break-all whitespace-pre-wrap text-sm text-danger"></p>
+            </div>
+            <div class="table-hint px-4 py-2 text-xs text-gray-400" data-i18n="table.scrollHint">Deslize para ver todas as colunas</div>
+            <div class="table-scroll" tabindex="0" role="region" data-i18n-label="recovery.found" aria-label="Arquivos encontrados">
+              <table class="w-full scan-results-table">
+                <thead class="bg-gray-800/50">
+                  <tr>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase">
+                      <input type="checkbox" id="select-all" title="Selecionar página" aria-label="Selecionar página" class="rounded bg-gray-700 border-gray-600" />
+                    </th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.type">Tipo</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.size">Tamanho</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.confidence">Confiança</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.offset">Offset</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.actions">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="results-table-body" class="divide-y divide-gray-800"></tbody>
+              </table>
+            </div>
+            <div class="p-4 border-t border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-darker/50 rounded-b-xl">
+                <div id="pagination-info" class="text-sm text-gray-400" data-i18n="pagination.empty">Mostrando 0 de 0</div>
+              <div class="pagination-controls">
+                <button id="btn-prev-page" onclick="changePage(-1)" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
+                  <i class="fas fa-chevron-left mr-1"></i><span data-i18n="pagination.prev">Anterior</span>
+                </button>
+                <div id="pagination-numbers" class="flex space-x-1"></div>
+                <button id="btn-next-page" onclick="changePage(1)" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
+                  <span data-i18n="pagination.next">Próxima</span><i class="fas fa-chevron-right ml-1"></i>
                 </button>
               </div>
             </div>
           </div>
-          <div class="px-4 sm:px-6 pb-4">
-            <label for="recovery-output-dir" class="block text-sm text-gray-300 mb-2" data-i18n="recovery.outputFolder">Destino da recuperação</label>
-            <div class="flex flex-wrap gap-2">
-              <input id="recovery-output-dir" type="text" autocomplete="off"
-                class="min-w-[12rem] flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono focus:border-primary focus:outline-none">
-              <button type="button" onclick="browseFolderNative('recovery-output-dir')"
-                class="rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm hover:bg-gray-600">
-                <i class="fas fa-folder-open mr-1" aria-hidden="true"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
-              </button>
-            </div>
-            <p id="recovery-errors" role="alert" class="hidden mt-2 max-h-28 overflow-auto break-all whitespace-pre-wrap text-sm text-danger"></p>
-          </div>
-          <div class="px-6 pt-3 pb-1 text-xs text-primary sm:hidden" data-i18n="table.scrollHint">Deslize para ver todas as colunas</div>
-          <div class="overflow-x-auto">
-            <table class="w-full scan-results-table">
-              <thead class="bg-gray-800/50">
-                <tr>
-                  <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase">
-                    <input type="checkbox" id="select-all" title="Selecionar página" aria-label="Selecionar página" class="rounded bg-gray-700 border-gray-600" />
-                  </th>
-                  <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.type">Tipo</th>
-                  <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.size">Tamanho</th>
-                  <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.confidence">Confiança</th>
-                  <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.offset">Offset</th>
-                  <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.actions">Ações</th>
-                </tr>
-              </thead>
-              <tbody id="results-table-body" class="divide-y divide-gray-800"></tbody>
-            </table>
-          </div>
-          <div class="p-4 border-t border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-darker/50 rounded-b-xl">
-              <div id="pagination-info" class="text-sm text-gray-400" data-i18n="pagination.empty">Mostrando 0 de 0</div>
-            <div class="flex items-center space-x-2">
-              <button id="btn-prev-page" onclick="changePage(-1)" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
-                <i class="fas fa-chevron-left mr-1"></i><span data-i18n="pagination.prev">Anterior</span>
-              </button>
-              <div id="pagination-numbers" class="flex space-x-1"></div>
-              <button id="btn-next-page" onclick="changePage(1)" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
-                <span data-i18n="pagination.next">Próxima</span><i class="fas fa-chevron-right ml-1"></i>
-              </button>
+        </section>
+
+        <section id="smart-section" class="section hidden">
+          <header class="page-heading">
+            <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="smart.title">Monitoramento SMART</h1>
+            <p class="text-gray-400" data-i18n="smart.subtitle">Saúde e diagnóstico dos discos</p>
+          </header>
+          <div id="smart-container" class="smart-content">
+            <div class="empty-state" role="status">
+              <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+              <p class="text-gray-400" data-i18n="smart.loading">Carregando informações SMART...</p>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="smart-section" class="section hidden">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold mb-2" data-i18n="smart.title">Monitoramento SMART</h1>
-          <p class="text-gray-400" data-i18n="smart.subtitle">Saúde e diagnóstico dos discos</p>
-        </div>
-        <div id="smart-container" class="space-y-6">
-          <div class="text-center py-12">
-            <i class="fas fa-circle-notch fa-spin text-4xl text-primary mb-4"></i>
-            <p class="text-gray-400" data-i18n="smart.loading">Carregando informações SMART...</p>
-          </div>
-        </div>
-      </section>
-
-      <section id="logs-section" class="section hidden">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold mb-2" data-i18n="logs.title">Logs do Sistema</h1>
-          <p class="text-gray-400" data-i18n="logs.subtitle">Histórico de operações e eventos</p>
-        </div>
-        <div id="logs-container" class="bg-dark rounded-xl border border-gray-800">
-          <div class="p-6 border-b border-gray-800 flex justify-between items-center">
-            <h3 class="text-lg font-semibold" data-i18n="logs.recent">Logs Recentes</h3>
-            <div class="flex gap-2">
-              <button onclick="refreshLogs()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition">
-                <i class="fas fa-refresh mr-1"></i><span data-i18n="logs.refresh">Atualizar</span>
-              </button>
-              <button onclick="clearAllLogs()" class="px-3 py-1 bg-danger/20 hover:bg-danger/30 text-danger rounded-lg text-sm transition">
-                <i class="fas fa-trash mr-1"></i><span data-i18n="logs.clearAll">Limpar tudo</span>
-              </button>
-            </div>
-          </div>
-          <div id="logs-content" class="p-6 font-mono text-sm text-gray-300 max-h-[60vh] md:max-h-96 overflow-y-auto">
-            <span data-i18n="logs.loading">Carregando logs...</span>
-          </div>
-        </div>
-      </section>
-
-      <section id="about-section" class="section hidden">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold mb-2" data-i18n="about.title">Sobre o RevivaX</h1>
-          <p class="text-gray-400" data-i18n="about.subtitle">Conheça o projeto e as pessoas por trás dele</p>
-        </div>
-
-        <div class="bg-dark rounded-2xl border border-gray-800 overflow-hidden mb-8">
-          <div class="h-2 bg-gradient-to-r from-primary via-secondary to-accent"></div>
-          <div class="p-8 md:p-12">
-            <div class="mb-8">
-              <div class="w-full max-w-[218px] mb-5"><img class="brand-logo" src="{{ url_for('static', filename='images/revivax-logo-dark.svg') }}" width="218" height="64" alt="RevivaX" /></div>
-              <p class="text-gray-300 leading-relaxed w-full" data-i18n="about.heroDesc">Um sistema profissional de recuperação de arquivos eliminados, desenvolvido para ajudar a resgatar o que foi perdido. O RevivaX realiza uma varredura profunda em dispositivos de armazenamento, identificando arquivos por suas assinaturas binárias: imagens, vídeos, documentos, áudios e muito mais, tudo com uma interface limpa e intuitiva.</p>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div class="bg-gray-800/60 rounded-xl p-4 text-center">
-                <i class="fas fa-shield-halved text-primary text-2xl mb-2"></i>
-                <div class="font-semibold" data-i18n="about.readOnlyTitle">Somente leitura</div>
-                <div class="text-xs text-gray-400 mt-1" data-i18n="about.readOnlyDesc">Seus dados ficam seguros durante a varredura.</div>
+        <section id="logs-section" class="section hidden">
+          <header class="page-heading">
+            <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="logs.title">Logs do Sistema</h1>
+            <p class="text-gray-400" data-i18n="logs.subtitle">Histórico de operações e eventos</p>
+          </header>
+          <div id="logs-container" class="workspace-panel">
+            <div class="panel-toolbar logs-toolbar">
+              <h2 class="panel-heading" data-i18n="logs.recent">Logs recentes</h2>
+              <div class="flex gap-2">
+                <button onclick="refreshLogs()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition">
+                  <i class="fas fa-refresh mr-1"></i><span data-i18n="logs.refresh">Atualizar</span>
+                </button>
+                <button onclick="clearAllLogs()" class="px-3 py-1 bg-danger/20 hover:bg-danger/30 text-danger rounded-lg text-sm transition">
+                  <i class="fas fa-trash mr-1"></i><span data-i18n="logs.clearAll">Limpar tudo</span>
+                </button>
               </div>
-              <div class="bg-gray-800/60 rounded-xl p-4 text-center">
-                <i class="fas fa-bolt text-warning text-2xl mb-2"></i>
-                <div class="font-semibold" data-i18n="about.performanceTitle">Alto desempenho</div>
-                <div class="text-xs text-gray-400 mt-1" data-i18n="about.performanceDesc">Leitura otimizada com blocos grandes para reduzir o custo de I/O.</div>
+            </div>
+            <div id="logs-content" class="logs-content" aria-live="polite">
+              <span data-i18n="logs.loading">Carregando logs...</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="about-section" class="section hidden">
+          <header class="page-heading">
+            <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="about.title">Sobre o RevivaX</h1>
+            <p class="text-gray-400" data-i18n="about.subtitle">Conheça o projeto e as pessoas por trás dele</p>
+          </header>
+
+          <div class="workspace-panel about-project">
+            <div>
+              <div class="mb-8">
+                <div class="w-full max-w-[218px] mb-5">
+                  <img class="brand-logo brand-logo-dark" src="{{ url_for('static', filename='images/revivax-logo-dark.svg') }}" width="218" height="64" alt="RevivaX" />
+                  <img class="brand-logo brand-logo-light" src="{{ url_for('static', filename='images/revivax-logo-light.svg') }}" width="218" height="64" alt="RevivaX" />
+                </div>
+                <p class="text-gray-300 leading-relaxed w-full" data-i18n="about.heroDesc">Um sistema profissional de recuperação de arquivos eliminados, desenvolvido para ajudar a resgatar o que foi perdido. O RevivaX realiza uma varredura profunda em dispositivos de armazenamento, identificando arquivos por suas assinaturas binárias: imagens, vídeos, documentos, áudios e muito mais, tudo com uma interface limpa e intuitiva.</p>
               </div>
-              <div class="bg-gray-800/60 rounded-xl p-4 text-center">
-                <i class="fas fa-code-branch text-accent text-2xl mb-2"></i>
-                <div class="font-semibold" data-i18n="about.openSourceTitle">Código aberto</div>
-                <div class="text-xs text-gray-400 mt-1" data-i18n="about.openSourceDesc">Projeto de código aberto em evolução contínua.</div>
+              <div class="about-features">
+                <div class="about-feature">
+                  <i class="fas fa-shield-halved text-primary text-2xl mb-2"></i>
+                  <div class="font-semibold" data-i18n="about.readOnlyTitle">Somente leitura</div>
+                  <div class="text-xs text-gray-400 mt-1" data-i18n="about.readOnlyDesc">A varredura l? a origem sem gravar nela.</div>
+                </div>
+                <div class="about-feature">
+                  <i class="fas fa-gauge-high text-primary text-xl mb-2"></i>
+                  <div class="font-semibold" data-i18n="about.performanceTitle">Alto desempenho</div>
+                  <div class="text-xs text-gray-400 mt-1" data-i18n="about.performanceDesc">Leitura otimizada com blocos grandes para reduzir o custo de I/O.</div>
+                </div>
+                <div class="about-feature">
+                  <i class="fas fa-code-branch text-primary text-xl mb-2"></i>
+                  <div class="font-semibold" data-i18n="about.openSourceTitle">Código aberto</div>
+                  <div class="text-xs text-gray-400 mt-1" data-i18n="about.openSourceDesc">Projeto de código aberto em evolução contínua.</div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <h2 class="text-xl font-bold mb-4" data-i18n="about.authors">👥 Autores</h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <div class="bg-dark rounded-xl border border-gray-800 p-4 sm:p-6 card-hover flex items-start gap-3 sm:gap-5">
-            <div class="flex-shrink-0">
-              <img src="{{ url_for('static', filename='images/authors/informigados.webp') }}"
-                alt="INformigados" width="64" height="64"
-                class="w-16 h-16 rounded-full object-cover border-2 border-primary/40"
-                onerror="this.outerHTML='<div class=&quot;w-16 h-16 bg-gradient-to-br from-primary/30 to-primary/10 border border-primary/30 rounded-full flex items-center justify-center&quot;><i class=&quot;fas fa-user text-primary text-2xl&quot;></i></div>'">
+          <h2 class="text-xl font-bold mb-4" data-i18n="about.authors">Autores</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="author-card">
+              <div class="flex-shrink-0">
+                <img src="{{ url_for('static', filename='images/authors/informigados.webp') }}"
+                  alt="INformigados" width="64" height="64"
+                  class="w-16 h-16 rounded-full object-cover border-2 border-primary/40"
+                  onerror="this.outerHTML='<div class=&quot;w-16 h-16 bg-gradient-to-br from-primary/30 to-primary/10 border border-primary/30 rounded-full flex items-center justify-center&quot;><i class=&quot;fas fa-user text-primary text-2xl&quot;></i></div>'">
+              </div>
+              <div class="min-w-0 flex-1">
+                <h3 class="break-words text-lg font-bold">INformigados</h3>
+                <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorFounder">Criador e desenvolvedor principal</p>
+                <a href="https://github.com/informigados/" target="_blank" rel="noopener"
+                  class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
+                  <i class="fab fa-github"></i> github.com/informigados
+                </a>
+              </div>
             </div>
-            <div class="min-w-0 flex-1">
-              <h3 class="break-words text-lg font-bold">INformigados</h3>
-              <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorFounder">Criador e desenvolvedor principal</p>
-              <a href="https://github.com/informigados/" target="_blank" rel="noopener"
-                class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
-                <i class="fab fa-github"></i> github.com/informigados
-              </a>
+
+            <div class="author-card">
+              <div class="flex-shrink-0">
+                <img src="{{ url_for('static', filename='images/authors/alex-brito-dev.webp') }}"
+                  alt="Alex Brito" width="64" height="64"
+                  class="w-16 h-16 rounded-full object-cover border-2 border-accent/40"
+                  onerror="this.outerHTML='<div class=&quot;w-16 h-16 bg-gradient-to-br from-primary/30 to-primary/10 border border-primary/30 rounded-full flex items-center justify-center&quot;><i class=&quot;fas fa-user text-primary text-2xl&quot;></i></div>'">
+              </div>
+              <div class="min-w-0 flex-1">
+                <h3 class="break-words text-lg font-bold">Alex Brito</h3>
+                <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorCoDeveloper">Co-desenvolvedor</p>
+                <a href="https://github.com/AlexBritoDEV" target="_blank" rel="noopener"
+                  class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
+                  <i class="fab fa-github"></i> github.com/AlexBritoDEV
+                </a>
+              </div>
             </div>
           </div>
 
-          <div class="bg-dark rounded-xl border border-gray-800 p-4 sm:p-6 card-hover flex items-start gap-3 sm:gap-5">
-            <div class="flex-shrink-0">
-              <img src="{{ url_for('static', filename='images/authors/alex-brito-dev.webp') }}"
-                alt="Alex Brito" width="64" height="64"
-                class="w-16 h-16 rounded-full object-cover border-2 border-accent/40"
-                onerror="this.outerHTML='<div class=&quot;w-16 h-16 bg-gradient-to-br from-accent/30 to-accent/10 border border-accent/30 rounded-full flex items-center justify-center&quot;><i class=&quot;fas fa-user text-accent text-2xl&quot;></i></div>'">
-            </div>
-            <div class="min-w-0 flex-1">
-              <h3 class="break-words text-lg font-bold">Alex Brito</h3>
-              <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorCoDeveloper">Co-desenvolvedor</p>
-              <a href="https://github.com/AlexBritoDEV" target="_blank" rel="noopener"
-                class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
-                <i class="fab fa-github"></i> github.com/AlexBritoDEV
-              </a>
-            </div>
+          <div class="workspace-panel contribution-panel">
+            <h2 class="text-xl font-bold mb-3" data-i18n="about.joinTitle">Quer fazer parte do projeto?</h2>
+            <p class="text-gray-400 leading-relaxed" data-i18n="about.joinText">O RevivaX é um projeto de código aberto, e toda contribuição é muito bem-vinda. Se você tem ideias, encontrou um bug, quer melhorar o desempenho ou adicionar suporte a novos formatos, junte-se a nós. Juntos podemos ajudar mais pessoas a recuperar o que perderam. 💙</p>
+            <a href="https://github.com/informigados/revivax" target="_blank" rel="noopener"
+              class="primary-button">
+              <i class="fab fa-github text-lg"></i><span data-i18n="about.githubContribute">Contribuir no GitHub</span>
+            </a>
           </div>
+
+          <div id="contributors-list" class="hidden mb-8">
+            <h2 class="text-xl font-bold mb-4" data-i18n="about.contributors">Colaboradores</h2>
+            <div id="contributors-grid" class="flex flex-wrap gap-3"></div>
+          </div>
+
+        </section>
+
+      </main>
+
+      <footer class="app-footer">
+        <div class="footer-inner">
+          <div><span>© <span id="footer-year"></span> <a href="https://informigados.com.br/" target="_blank" rel="noopener">INformigados</a></span></div>
+          <span class="footer-version" dir="ltr">RevivaX {{ version }}</span>
         </div>
-
-        <div class="bg-gradient-to-br from-primary/5 to-accent/5 border border-primary/20 rounded-2xl p-8 mb-8 text-center">
-          <div class="text-4xl mb-4">🚀</div>
-          <h2 class="text-xl font-bold mb-3" data-i18n="about.joinTitle">Quer fazer parte do projeto?</h2>
-          <p class="text-gray-400 max-w-xl mx-auto mb-6 leading-relaxed" data-i18n="about.joinText">O RevivaX é um projeto de código aberto, e toda contribuição é muito bem-vinda. Se você tem ideias, encontrou um bug, quer melhorar o desempenho ou adicionar suporte a novos formatos, junte-se a nós. Juntos podemos ajudar mais pessoas a recuperar o que perderam. 💙</p>
-          <a href="https://github.com/informigados/revivax" target="_blank" rel="noopener"
-            class="inline-flex items-center gap-3 px-6 py-3 bg-primary hover:bg-primary/80 text-white rounded-xl font-medium transition">
-            <i class="fab fa-github text-lg"></i><span data-i18n="about.githubContribute">Contribuir no GitHub</span>
-          </a>
-          <p class="text-xs text-gray-600 mt-4" data-i18n="about.contributorHint">Quem contribuir pode ter seu nome listado aqui. ✨</p>
-        </div>
-
-        <div id="contributors-list" class="hidden mb-8">
-          <h2 class="text-xl font-bold mb-4" data-i18n="about.contributors">🌟 Colaboradores</h2>
-          <div id="contributors-grid" class="flex flex-wrap gap-3"></div>
-        </div>
-
-      </section>
-
-    </main>
-
-    <footer class="border-t border-gray-800 bg-darker px-4 py-4 text-center text-sm text-gray-400">
-      <span id="footer-year"></span> <span data-i18n="footer.rights">© INformigados — Todos os direitos reservados.</span>
-    </footer>
+      </footer>
+    </div>
 
     <div id="toast-container" role="status" aria-live="polite" class="fixed bottom-4 left-4 sm:left-auto right-4 sm:max-w-md z-50 space-y-2"></div>
 

@@ -1590,9 +1590,10 @@ def test_packaged_folder_picker_returns_unicode_path(monkeypatch, tmp_path):
     assert response.status_code == 200
 
 
-def test_delete_open_log_allows_new_entries(tmp_path):
+@pytest.mark.parametrize("logger_name", ["", "core.recovery"])
+def test_delete_open_log_allows_new_entries(tmp_path, logger_name):
     path = tmp_path / "revivax.log"
-    root = logging.getLogger()
+    root = logging.getLogger(logger_name)
     handler = logging.FileHandler(path, encoding="utf-8", delay=True)
     root.addHandler(handler)
     try:

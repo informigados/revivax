@@ -1,5 +1,5 @@
 #define AppName "RevivaX"
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 #define AppPublisher "INformigados"
 #define AppURL "https://github.com/informigados/revivax"
 #define AppExeName "RevivaX.exe"

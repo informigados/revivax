@@ -3,7 +3,7 @@
 -r requirements.txt
 
 # Packaging
-pyinstaller>=6.15.0
+pyinstaller>=6.22.3,<7
 
 # Testing
 pytest>=7.4.2

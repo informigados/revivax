@@ -15,7 +15,7 @@ Security-sensitive areas include:
 
 ## ✅ Supported Versions
 
-Security fixes target the latest release, **1.1.1**, and the `main` branch. If you installed 1.1.0, upgrade to [1.1.1](https://github.com/informigados/revivax/releases/tag/v1.1.1) for the path validation fixes.
+Security fixes target the latest release, **1.2.0**, and the `main` branch. Download updates from [GitHub Releases](https://github.com/informigados/revivax/releases).
 
 ## 📣 Reporting a Vulnerability
 

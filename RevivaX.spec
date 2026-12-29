@@ -1,5 +1,29 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import re
+from pathlib import Path
+
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo,
+    VarStruct, VSVersionInfo,
+)
+
+source = Path(SPECPATH, 'core', '__init__.py').read_text(encoding='utf-8')
+version = re.search(r"^__version__ = '([0-9.]+)'", source, re.MULTILINE).group(1)
+windows_version = tuple(map(int, version.split('.'))) + (0,)
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=windows_version, prodvers=windows_version, fileType=1),
+    kids=[
+        StringFileInfo([StringTable('040904B0', [
+            StringStruct('CompanyName', 'INformigados'),
+            StringStruct('FileDescription', 'RevivaX'),
+            StringStruct('FileVersion', version),
+            StringStruct('ProductName', 'RevivaX'),
+            StringStruct('ProductVersion', version),
+        ])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])]),
+    ],
+)
 
 a = Analysis(
     ['main.py'],
@@ -26,14 +50,15 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    console=True,
+    console=False,
     uac_admin=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='NONE',
+    icon='web/static/images/revivax.ico',
+    version=version_info,
 )
 coll = COLLECT(
     exe,

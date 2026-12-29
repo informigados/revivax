@@ -229,6 +229,7 @@ class SMARTMonitor:
             subprocess.run([cmd, '--version'], 
                          capture_output=True, 
                          check=False,
+                         creationflags=CREATE_NO_WINDOW,
                          timeout=5)
             return True
         except Exception:
@@ -257,6 +258,7 @@ class SMARTMonitor:
                 [self.smartctl_path, '--scan'],
                 capture_output=True,
                 text=True,
+                creationflags=CREATE_NO_WINDOW,
                 timeout=30
             )
             
@@ -300,6 +302,7 @@ class SMARTMonitor:
                 ['wmic', 'diskdrive', 'get', 'DeviceID,Model,Size', '/format:csv'],
                 capture_output=True,
                 text=True,
+                creationflags=CREATE_NO_WINDOW,
                 timeout=30
             )
             
@@ -348,6 +351,7 @@ class SMARTMonitor:
                 [self.smartctl_path, '-a', device],
                 capture_output=True,
                 text=True,
+                creationflags=CREATE_NO_WINDOW,
                 timeout=30
             )
             
@@ -558,6 +562,7 @@ class SMARTMonitor:
                 [self.smartctl_path, '--scan-open'],
                 capture_output=True,
                 text=True,
+                creationflags=CREATE_NO_WINDOW,
                 timeout=20
             )
             if result.returncode != 0:
@@ -608,6 +613,7 @@ class SMARTMonitor:
                 [self.smartctl_path, '-t', test_type, device],
                 capture_output=True,
                 text=True,
+                creationflags=CREATE_NO_WINDOW,
                 timeout=10
             )
             

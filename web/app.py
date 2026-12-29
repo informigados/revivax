@@ -1,8 +1,4 @@
-"""
-RevivaX — Web Application (API Flask)
-Versão limpa pós-auditoria: imports deduplicados, CORS restrito ao localhost,
-thread-lock no scan_progress, SMART com cache TTL, segurança melhorada.
-"""
+"""RevivaX local web interface and API."""
 
 import os
 import re
@@ -11,6 +7,7 @@ import csv
 import json
 import logging
 import subprocess as sp
+import tempfile
 import threading
 import time
 from string import ascii_uppercase
@@ -1289,11 +1286,25 @@ def delete_log():
             return jsonify({'success': False, 'error': _api_t('logs.invalid_filename')}), 400
         if not os.path.isfile(safe_log_path):
             return jsonify({'success': False, 'error': _api_t('logs.not_found')}), 404
-        os.remove(safe_log_path)
-        logger.info("Log excluído: %s", filename)
+        _remove_log_file(Path(safe_log_path))
         return jsonify({'success': True})
     except Exception as exc:
         return _internal_error_response("Erro ao excluir log", exc)
+
+
+def _remove_log_file(path: Path) -> None:
+    for handler in logging.getLogger().handlers:
+        if isinstance(handler, logging.FileHandler) and Path(handler.baseFilename) == path:
+            handler.acquire()
+            try:
+                if handler.stream is not None:
+                    handler.stream.close()
+                    handler.stream = None
+                path.unlink()
+            finally:
+                handler.release()
+            return
+    path.unlink()
 
 
 @app.route('/api/logs/clear', methods=['POST'])
@@ -1306,16 +1317,10 @@ def clear_logs():
             for f in logs_dir.glob('*'):
                 if f.suffix in ('.log', '.json', '.csv') and f.is_file():
                     try:
-                        # Trunca log existente para não violar locks em arquivos abertos (WinError 32)
-                        if f.suffix == '.log':
-                            with open(f, 'w', encoding='utf-8'):
-                                pass
-                        else:
-                            f.unlink()
+                        _remove_log_file(f)
                         deleted += 1
                     except Exception as e:
                         logger.warning("Falha ao limpar %s: %s", f.name, e)
-        logger.info("Logs limpos: %d arquivo(s) removido(s).", deleted)
         return jsonify({'success': True, 'deleted': deleted})
     except Exception as exc:
         return _internal_error_response("Erro ao limpar logs", exc)
@@ -1375,10 +1380,7 @@ def export_results():
 
 @app.route('/api/browse-folder', methods=['POST'])
 def browse_folder():
-    """
-    Abre o seletor de pasta nativo do Windows via PowerShell e retorna o caminho selecionado.
-    Funciona apenas em modo local (localhost).
-    """
+    """Open the Windows folder picker in a separate GUI process."""
     try:
         if os.name != 'nt':
             return jsonify({'success': False, 'error': _api_t('browse.windows_only')}), 400
@@ -1388,17 +1390,26 @@ def browse_folder():
         child_env = os.environ.copy()
         child_env['REVIVAX_BROWSE_TITLE'] = browse_title
         child_env['PYTHONIOENCODING'] = 'utf-8'
-        command = [sys.executable]
         if getattr(sys, 'frozen', False):
             child_env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+            with tempfile.TemporaryDirectory(prefix='revivax-folder-') as directory:
+                result_path = Path(directory) / 'folder.txt'
+                sp.run(
+                    [sys.executable, '--choose-folder', '--folder-result', str(result_path)],
+                    check=True,
+                    timeout=120,
+                    env=child_env,
+                )
+                out = result_path.read_text(encoding='utf-8')
         else:
-            command.append(str(Path(__file__).resolve().parents[1] / 'main.py'))
-        out = sp.check_output(
-            [*command, '--choose-folder'],
-            encoding='utf-8',
-            timeout=120,
-            env=child_env,
-        ).strip()
+            launcher = Path(__file__).resolve().parents[1] / 'main.py'
+            out = sp.check_output(
+                [sys.executable, str(launcher), '--choose-folder'],
+                encoding='utf-8',
+                timeout=120,
+                env=child_env,
+                creationflags=sp.CREATE_NO_WINDOW,
+            ).rstrip('\r\n')
 
         if out:
             return jsonify({'success': True, 'path': out})

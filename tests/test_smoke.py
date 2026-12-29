@@ -3,9 +3,11 @@ import hashlib
 import importlib
 import io
 import json
+import logging
 import os
 import sqlite3
 import struct
+import sys
 import threading
 import time
 import zipfile
@@ -1546,9 +1548,10 @@ def test_browse_folder_passes_title_via_environment(monkeypatch):
 
     captured = {}
 
-    def fake_check_output(cmd, encoding, timeout, env):
+    def fake_check_output(cmd, encoding, timeout, env, creationflags):
         captured["cmd"] = cmd
         captured["env"] = env
+        assert creationflags == subprocess.CREATE_NO_WINDOW
         return ""
 
     import subprocess
@@ -1564,6 +1567,43 @@ def test_browse_folder_passes_title_via_environment(monkeypatch):
     assert "REVIVAX_BROWSE_TITLE" in captured["env"]
     assert captured["cmd"][-1] == "--choose-folder"
     assert captured["env"]["PYTHONIOENCODING"] == "utf-8"
+
+
+def test_packaged_folder_picker_returns_unicode_path(monkeypatch, tmp_path):
+    if os.name != "nt":
+        pytest.skip("Windows folder picker")
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    selected = str(tmp_path / "Recuperação")
+
+    def run_picker(command, *, check, timeout, env):
+        assert command[1:3] == ["--choose-folder", "--folder-result"]
+        assert env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+        assert env["REVIVAX_BROWSE_TITLE"]
+        Path(command[3]).write_text(selected, encoding="utf-8")
+
+    monkeypatch.setattr(webapp.sp, "run", run_picker)
+    with webapp.app.test_client() as client:
+        response = client.post("/api/browse-folder")
+
+    assert response.get_json() == {"success": True, "path": selected}
+    assert response.status_code == 200
+
+
+def test_delete_open_log_allows_new_entries(tmp_path):
+    path = tmp_path / "revivax.log"
+    root = logging.getLogger()
+    handler = logging.FileHandler(path, encoding="utf-8", delay=True)
+    root.addHandler(handler)
+    try:
+        root.warning("Before deletion")
+        webapp._remove_log_file(path)
+        assert not path.exists()
+        root.warning("After deletion")
+        assert path.read_text(encoding="utf-8") == "After deletion\n"
+    finally:
+        root.removeHandler(handler)
+        handler.close()
 
 
 def test_security_headers_are_present():

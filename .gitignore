@@ -72,6 +72,7 @@ RevivaX_MVP.md
 .playwright-cli/
 .playwright-mcp/
 /output/playwright/
+/webview/
 
 # Temporary outputs (Carver and specific temp files)
 tmp/

@@ -1,13 +1,3 @@
-/**
- * RevivaX - Frontend Application v2.1
- * Módulo principal: i18n, SMART, Dashboard, Scanner
- * Fix: removed duplicate event listener bindings; dashboard banner reset on stats load;
- *      SMART drive-letter resolution + OS drive badge; robust N/A handling.
- */
-
-// ============================================================
-// i18n System
-// ============================================================
 const TRANSLATIONS = Object.assign({}, window.REVIVAX_TRANSLATIONS || {});
 const LANGUAGE_META = {
   'pt-BR': { flag: '🇧🇷', code: 'PT-BR' },
@@ -30,7 +20,8 @@ const RESPONSIVE_GRID_CLASSES = {
   5: 'grid grid-cols-2 md:grid-cols-5 gap-4',
 };
 
-let currentLang = localStorage.getItem('revivax-lang') || 'pt-BR';
+const savedLanguage = localStorage.getItem('revivax-lang');
+let currentLang = Object.hasOwn(LANGUAGE_META, savedLanguage) ? savedLanguage : 'pt-BR';
 
 function formatTranslation(template, params = {}) {
   return String(template).replace(/\{(\w+)\}/g, (_, key) => params[key] ?? `{${key}}`);
@@ -47,6 +38,10 @@ function applyTranslations() {
   document.title = t('meta.title');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     el.textContent = t(el.dataset.i18n);
+  });
+
+  document.querySelectorAll('[data-i18n-label]').forEach(el => {
+    el.setAttribute('aria-label', t(el.dataset.i18nLabel));
   });
 
   const folderInput = document.getElementById('scan-folder-path');
@@ -107,7 +102,7 @@ function setLanguage(lang, button = null) {
   currentLang = lang;
   localStorage.setItem('revivax-lang', currentLang);
   updateLanguageUI(button);
-  document.getElementById('lang-menu').classList.remove('open');
+  setLangMenu(false);
   closeMobileNav();
   applyTranslations();
   setScanSource(document.getElementById('scan-source')?.value || 'drive');
@@ -122,7 +117,12 @@ function setLanguage(lang, button = null) {
 }
 
 function toggleLangMenu() {
-  document.getElementById('lang-menu').classList.toggle('open');
+  setLangMenu(!document.getElementById('lang-menu').classList.contains('open'));
+}
+
+function setLangMenu(open) {
+  document.getElementById('lang-menu').classList.toggle('open', open);
+  document.getElementById('lang-btn').setAttribute('aria-expanded', String(open));
 }
 
 function toggleMobileNav(event = null) {
@@ -132,6 +132,7 @@ function toggleMobileNav(event = null) {
   if (!panel || !button) return;
   suppressNextDocumentClick = true;
   const open = panel.classList.toggle('open');
+  panel.inert = !open;
   button.innerHTML = `<i class="fas ${open ? 'fa-xmark' : 'fa-bars'}"></i>`;
   button.setAttribute('aria-expanded', open ? 'true' : 'false');
   window.setTimeout(() => { suppressNextDocumentClick = false; }, 0);
@@ -142,6 +143,7 @@ function closeMobileNav() {
   const button = document.getElementById('mobile-nav-toggle');
   if (!panel || !button) return;
   panel.classList.remove('open');
+  panel.inert = true;
   button.innerHTML = '<i class="fas fa-bars"></i>';
   button.setAttribute('aria-expanded', 'false');
 }
@@ -150,8 +152,7 @@ document.addEventListener('click', e => {
   if (suppressNextDocumentClick) return;
   const dropdown = document.querySelector('.lang-dropdown');
   if (dropdown && !dropdown.contains(e.target)) {
-    const menu = document.getElementById('lang-menu');
-    if (menu) menu.classList.remove('open');
+    setLangMenu(false);
   }
 
   const resultsMenu = document.getElementById('results-filter-menu');
@@ -175,9 +176,6 @@ window.addEventListener('resize', () => {
   if (window.innerWidth >= 1280) closeMobileNav();
 });
 
-// ============================================================
-// State
-// ============================================================
 const state = {
   currentSection: 'dashboard',
   drives: [],
@@ -189,15 +187,10 @@ const state = {
 };
 // UI State globais
 let isScanning = false;
-let progressPollTimer = null; // mantido por compatibilidade histórica, caso sobre alguma var local
 let scanEventSource = null; // SSE (Server Sent Events)
 let recoveryResultsPollTimer = null;
-let smartChart = null;
 let suppressNextDocumentClick = false;
 let activeScanViewToken = 0;
-// ============================================================
-// Init
-// ============================================================
 document.addEventListener('DOMContentLoaded', () => {
   updateLanguageUI();
   applyTranslations();
@@ -212,16 +205,12 @@ async function initApp() {
     showSection('dashboard'); // Força a ativação visual do botão na inicialização
     await Promise.all([loadDrives(), loadFileTypes(), loadDashboardStats()]);
     setupEventListeners();
-    showToast(t('toast.appStarted'), 'success');
   } catch (error) {
     showToast(t('toast.initError', { message: error.message }), 'error');
   }
 }
 
 function setupEventListeners() {
-  // IMPORTANT: buttons with onclick="" in HTML must NOT also get addEventListener —
-  // that causes double-fire (duplicate toast notifications).
-  // Only bind elements that have NO inline onclick attribute.
   document.getElementById('select-all')?.addEventListener('change', e => {
     setPageSelection(e.target.checked);
   });
@@ -235,7 +224,6 @@ function setupEventListeners() {
   document.getElementById('scan-mode')?.addEventListener('change', () => {
     renderFolderScanLegend();
   });
-  // Note: nav-btn clicks, startScan, stopScan, pauseScan etc. already have onclick= in HTML.
 }
 
 function translateCategory(cat) {
@@ -390,9 +378,9 @@ function getLocalizedProgressMessage(progress) {
   if (progress.status === 'paused') return t('scan.paused');
   if (progress.status === 'completed') return t('scan.completedToast', { count: progress.files_found || 0 });
   if (progress.status === 'stopped') return t('scan.stopped');
-  if (progress.status === 'error') return progress.message || t('common.error');
+  if (progress.status === 'error') return t('scan.failed');
   if (progress.status === 'scanning') return t('scan.scanningSummary', { count: progress.files_found || 0 });
-  return progress.message || t('scan.inProgress');
+  return t('scan.inProgress');
 }
 
 function sanitizeImageNamePart(value) {
@@ -412,9 +400,6 @@ function buildForensicImagePath(source, outputDir) {
   return `${outputDir.replace(/[\\/]+$/, '')}${separator}revivax_${sourceName}_${stamp}.img`;
 }
 
-// ============================================================
-// Navigation
-// ============================================================
 function showSection(sectionName) {
   state.currentSection = sectionName;
   closeMobileNav();
@@ -429,9 +414,6 @@ function showSection(sectionName) {
   else if (sectionName === 'dashboard') loadDashboardStats();
 }
 
-// ============================================================
-// API Helpers
-// ============================================================
 async function apiGet(endpoint) {
   try {
     const r = await fetch(`/api${endpoint}`, {
@@ -468,9 +450,6 @@ async function apiPost(endpoint, data = {}) {
   }
 }
 
-// ============================================================
-// Dashboard
-// ============================================================
 async function loadDashboardStats() {
   try {
     // Always sync banner with current scan status when dashboard is opened
@@ -513,9 +492,6 @@ async function loadDashboardStats() {
   }
 }
 
-// ============================================================
-// Drives
-// ============================================================
 async function loadDrives() {
   try {
     const response = await apiGet('/drives');
@@ -546,9 +522,6 @@ function updateDriveSelect() {
   });
 }
 
-// ============================================================
-// File Types
-// ============================================================
 async function loadFileTypes() {
   try {
     const response = await apiGet('/file-types');
@@ -636,9 +609,6 @@ function getSelectedFileTypes() {
   return types.length > 0 ? types : null;
 }
 
-// ============================================================
-// Recovery Estimate
-// ============================================================
 async function loadRecoveryEstimate(drive) {
   try {
     const response = await apiPost('/estimate', { drive });
@@ -666,9 +636,6 @@ async function loadRecoveryEstimate(drive) {
   } catch (error) { console.error('Erro ao carregar estimativa:', error); }
 }
 
-// ============================================================
-// Scanning
-// ============================================================
 function resetRecoveryResultsPolling() {
   if (recoveryResultsPollTimer) {
     clearTimeout(recoveryResultsPollTimer);
@@ -739,7 +706,6 @@ function restoreScanActionButtons() {
 }
 
 async function resetScanState({ clearServer = false, preserveControls = true } = {}) {
-  if (progressPollTimer) { clearInterval(progressPollTimer); progressPollTimer = null; }
   if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
   isScanning = false;
 
@@ -804,7 +770,7 @@ function updateImageProgressUI(progress) {
   if (progressMsg) {
     progressMsg.textContent = total > 0
       ? t('image.progressWithBytes', { current: formatBytes(current), total: formatBytes(total) })
-      : (progress?.message || t('image.creating'));
+      : t('image.creating');
   }
 }
 
@@ -819,7 +785,7 @@ async function waitForForensicImage(jobId) {
     }
     updateImageProgressUI(progress);
     if (progress.status === 'completed') return progress;
-    if (progress.status === 'error') throw new Error(progress.message || t('image.createError'));
+    if (progress.status === 'error') throw new Error(t('image.createError'));
     await new Promise(resolve => setTimeout(resolve, 500));
   }
 }
@@ -923,7 +889,6 @@ async function startScan() {
 }
 
 function pollScanProgress(jobId = state.currentJob, viewToken = activeScanViewToken) {
-  if (progressPollTimer) { clearInterval(progressPollTimer); progressPollTimer = null; }
   if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
 
   // Usando Server-Sent Events (SSE) ao invés de Polling (Resolvendo o bottleneck de requisições - ARCH-01)
@@ -967,7 +932,7 @@ function pollScanProgress(jobId = state.currentJob, viewToken = activeScanViewTo
         } else if (res.progress.status === 'error') {
           if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
           isScanning = false;
-          showToast(res.progress.message || t('common.error'), 'error');
+          showToast(t('scan.failed'), 'error');
           enableScanControls();
           hideScanBanner();
         } else if (res.progress.status === 'stopped') {
@@ -1072,7 +1037,6 @@ function hideScanBanner() {
 async function stopScan() {
   try {
     await apiPost('/scan/stop');
-    if (progressPollTimer) { clearInterval(progressPollTimer); progressPollTimer = null; }
     if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
     isScanning = false;
     showToast(t('scan.stopped'), 'info');
@@ -1098,7 +1062,6 @@ async function pauseScan() {
       btn.innerHTML = `<i class="fas fa-play mr-1"></i>${t('recovery.resume')}`;
       showToast(t('scan.pausedToast'), 'info');
       // Fecha a conexão contínua durante o pause
-      if (progressPollTimer) { clearInterval(progressPollTimer); progressPollTimer = null; }
       if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
     }
   } catch (error) { showToast(t('scan.pauseError', { message: error.message }), 'error'); }
@@ -1546,9 +1509,6 @@ async function recoverSingleFile(index) {
   await recoverSelected();
 }
 
-// ============================================================
-// SMART — Kaspersky-style display
-// ============================================================
 async function loadSmartData() {
   const container = document.getElementById('smart-container');
   if (!container) return;
@@ -2014,9 +1974,6 @@ function renderSmartExtraMetrics(drive) {
     </div>`;
 }
 
-// ============================================================
-// Logs
-// ============================================================
 async function loadLogs() {
   const content = document.getElementById('logs-content');
   if (!content) return;
@@ -2093,9 +2050,6 @@ function _levelClass(lvl) {
            INFO:'text-sky-400 bg-sky-400/10' }[lvl] || 'text-gray-400 bg-gray-800';
 }
 
-// ============================================================
-// Scan Source Mode
-// ============================================================
 function setScanSource(source) {
   document.getElementById('scan-source').value = source;
   const drivePanel  = document.getElementById('src-drive-panel');

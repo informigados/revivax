@@ -1,14 +1,14 @@
-<p align="center">
-  <img src="web/static/images/revivax-icon.svg" alt="RevivaX Icon" width="128" />
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/images/revivax-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="web/static/images/revivax-logo-light.svg">
+    <img src="web/static/images/revivax-logo-light.svg" alt="RevivaX" width="260">
+  </picture>
 </p>
 
-<h1 align="center">RevivaX</h1>
+**Local file recovery for Windows**
 
-<p align="center">
-  <strong>Local file recovery for Windows</strong>
-</p>
-
-<p align="center">
+<p align="left">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white" alt="Windows 10/11">
@@ -26,7 +26,7 @@ The current implementation is designed for **local execution only**. The web int
 
 The default interface language is **Portuguese (Brazil)**. Active translations are also available for **English**, **Portuguese (Portugal)**, and **Spanish**.
 
-![RevivaX recovery dashboard in English with synthetic scan results](docs/assets/revivax-en.png)
+![RevivaX dashboard in English with sample drive data](docs/assets/revivax-en.png)
 
 ## ✨ Features
 
@@ -81,7 +81,7 @@ Inside `main.py`, RevivaX also:
 - checks `smartctl` availability,
 - binds to `127.0.0.1`,
 - finds the first available port starting from `5000`,
-- opens the browser automatically unless disabled.
+- opens the Windows desktop window automatically. Use `--no-webview` to open it in the browser or `--no-browser` to run only the local server.
 
 Persistent restoration of the last scan is **disabled by default** to avoid mixing old state into a new session. If needed for diagnostics, enable it explicitly with:
 
@@ -105,7 +105,8 @@ python main.py
 
 ## 🛠️ Requirements
 
-- Windows 10 or Windows 11
+- Windows 10 or Windows 11 (64-bit for the installer)
+- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the desktop window
 - Python 3.10 or newer when running from source
 - Administrator privileges for physical/raw disk access
 - Internet access on first run if dependencies or `smartctl` need to be fetched
@@ -117,7 +118,9 @@ Optional:
 
 ## ▶️ Quick Start
 
-Download the Windows installer from the [v1.1.1 release](https://github.com/informigados/revivax/releases/tag/v1.1.1). If you installed 1.1.0, close RevivaX and run the new installer to get the path validation fixes. Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and enter a **Recovery destination** before extracting them.
+Check [GitHub Releases](https://github.com/informigados/revivax/releases) for published installers, or run `build-installer.bat` to build `RevivaX-Setup.exe` for this version. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. Open RevivaX from the desktop or Start menu. You can minimize, maximize, restore, or close its window from the title bar.
+
+Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and choose a **Recovery destination** before extracting them.
 
 Use a different physical drive for disk images and recovered files when working from a physical source. Recovery depends on how much data remains readable. Overwrites, SSD TRIM, encryption, and fragmentation can reduce the chance of success. Filesystem metadata parsing for FAT32 and exFAT requires the image to start at the volume boot sector.
 
@@ -138,7 +141,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Then open the local URL printed by the app, typically:
+RevivaX opens in a desktop window when WebView2 is available. To use a browser, run `python main.py --no-webview` or open the local address shown in the terminal:
 
 ```text
 http://127.0.0.1:5000
@@ -180,6 +183,7 @@ dist\RevivaX\RevivaX.exe
 
 Packaging details:
 
+- the installer, shortcuts, and desktop window use the RevivaX icon,
 - static and template assets are bundled,
 - the executable is marked to request **administrator elevation**,
 - writable runtime data is redirected to a user-writable application directory when running as a packaged app.
@@ -240,6 +244,13 @@ Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
 
 ## 📝 Changelog
 
+### 1.2.0
+
+- Added the RevivaX wordmark for light and dark backgrounds and a matching Windows icon and favicon.
+- The Windows installer selects the desktop shortcut by default and launches a native window with standard window controls.
+- Updated the four interface languages, including navigation labels and scan errors.
+- Refreshed the English screenshot with sample drive data.
+
 ### 1.1.1
 
 - Validate scan sources and output paths against local Windows volumes and check the resolved location before writing.
@@ -264,7 +275,7 @@ Contributions are welcome. Before opening a pull request, read [CONTRIBUTING.md]
 ## 👥 Authors
 
 - [Alex Brito](https://github.com/alexbritodev)
-- [INformigados](https://github.com/informigados)
+- [INformigados](https://informigados.com.br/)
 
 ## 📄 License
 

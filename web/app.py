@@ -459,7 +459,9 @@ def _resolve_path_safe(path: Path) -> Path:
 
 
 def _safe_child_str_path(root: Path, leaf_name: str) -> Optional[str]:
-    if not leaf_name or Path(leaf_name).name != leaf_name:
+    if not leaf_name or leaf_name in {'.', '..'} or any(char in leaf_name for char in '/\\\x00'):
+        return None
+    if Path(leaf_name).name != leaf_name:
         return None
     try:
         root_resolved = _resolve_path_safe(root)

@@ -2,6 +2,8 @@
 
 ## 2.0.0
 
+The [2.0.0 package validation](https://github.com/informigados/revivax/actions/runs/52802521513) passed on Windows x64, Linux x64 and ARM64, and macOS Intel and Apple Silicon. The same Linux and Apple Silicon archives also passed compatibility tests on newer OS images.
+
 - Added read-only physical-disk scanning and imaging on Linux and macOS, with checks that recovery destinations use separate physical disks.
 - Added deep scans of GPT and MBR disk images, including MBR logical partitions and filesystem-relative recovery offsets.
 - Made image-first scanning the default for physical disks. Imaging can pause, resume, or stop at a verified checkpoint.

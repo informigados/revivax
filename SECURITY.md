@@ -33,7 +33,7 @@ If you believe you found a security issue:
 Maintainers:
 
 - [INformigados](https://github.com/informigados)
-- [Alex Brito](https://github.com/AlexBritoDEV)
+- [Alex Brito](https://github.com/alexbritodev)
 
 ## 🧭 What to Include
 
@@ -66,7 +66,9 @@ RevivaX assumes the account and machine running it are trusted. On Windows, the 
 - Recovered files are confined to the selected output folder, including its format subdirectories.
 - The SMART API validates device identifiers.
 - Release builds provision smartctl from a pinned, digest-checked upstream release. The installed app locates the bundled or system utility without fetching or running installers at startup.
-- Logs, manifests, and exported results can contain local paths or filenames. Redact those details before sharing.
+- File previews read bounded amounts from the selected source. Text and archive entries are displayed as text, and image thumbnails are re-encoded for display.
+- Reopened local sessions check the saved source identity before enabling recovery. Imported sessions provide result details for review.
+- Logs, manifests, reports, and session exports can contain local paths or filenames. Redact those details before sharing.
 
 ## ⚠️ Out of Scope
 

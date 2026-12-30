@@ -20,13 +20,17 @@
 
 ## 🧭 Overview
 
-**RevivaX** provides read-only inspection of folders, physical disks, and disk images on Windows, Linux, and macOS. It combines a local dashboard with a Python engine for signature scans, file recovery, and SMART monitoring.
+**RevivaX 2.0.0** scans folders, physical disks, and raw disk images on Windows, Linux, and macOS. It reads the source without writing to it, displays recoverable candidates in a local dashboard, and extracts selected files to an explicit destination.
 
 The current implementation is designed for **local execution only**. The web interface binds to `127.0.0.1`, the scanner avoids writes to scanned devices, and recovery output is written only to explicitly selected destinations.
 
 The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX 1.5.0 recovery workspace and format catalog in English](docs/assets/revivax-en.png)
+![RevivaX 2.0.0 recovery workspace in English, showing search, filters, and scan results](docs/assets/revivax-en.png)
+
+## Downloads
+
+Use [GitHub Releases](https://github.com/informigados/revivax/releases/latest) for the latest published installer and archives. The 2.0.0 source is on `main`. Its validated test packages are available in the [2.0.0 Actions run](https://github.com/informigados/revivax/actions/runs/52802521513) under **Artifacts** while retained by GitHub. GitHub may require sign-in to download an Actions artifact.
 
 ## ✨ Features
 
@@ -34,17 +38,17 @@ The interface opens in **Portuguese (Brazil)** by default, with translations in 
 - 🧩 **Declarative signature catalog** in `core/signatures/builtin.json` with offsets, optional footers, size bounds, and format-specific validation.
 - 💽 **Read-only physical disk access** on Windows, Linux, and macOS with the appropriate OS permissions.
 - 📁 **Folder and disk image input** for scanning accessible files or an existing raw image.
-- 🗂️ **Filesystem metadata** from NTFS for supported Windows folders, and from NTFS, FAT32, and exFAT for supported volumes and volume images.
+- 🗂️ **Filesystem metadata** from NTFS for supported Windows folders and from NTFS, FAT32, exFAT, and extent-based ext4 for supported volumes and disk images.
 - 🧾 **Raw imaging** with resumable checkpoints and a manifest containing the SHA-256 digest and unreadable-block details.
 - 🧠 **SMART health monitoring** with bundled `smartctl` and a basic PowerShell fallback on Windows.
 - ❔ **In-app Help** in all four interface languages, with explanations of scan options, confidence, repairs, SMART, and logs.
 - 👁 **File previews** for common raster images, text, and ZIP directory entries. Preview runs before recovery and is available for partial results after stopping a scan. Other formats show result details.
+- **Search and saved sessions** with combined filters, persistent local scan history, and portable session files for evidence review.
 - ♻️ **Selective recovery** of discovered files to a separate output directory.
 - 📊 **Local dashboard** with scan progress, results, logs, and system status.
 - 🌐 **Multilingual interface** with Portuguese (Brazil) as default plus English, Portuguese (Portugal), and Spanish.
 - 🔒 **Read-only scanning policy** for the source device.
-- 📦 **PyInstaller build** for generating the Windows executable.
-- 🧰 **Inno Setup installer script** for packaging the distribution folder into a Windows installer.
+- 📦 **Native packages** for Windows x64, Linux x64 and ARM64, and macOS Intel and Apple Silicon.
 
 ## 🚀 Which `.bat` file should you use?
 
@@ -84,7 +88,7 @@ Inside `main.py`, RevivaX also:
 - checks `smartctl` availability,
 - binds to `127.0.0.1`,
 - finds the first available port starting from `5000`,
-- opens the Windows desktop window automatically. Use `--no-webview` to open it in the browser or `--no-browser` to run only the local server.
+- opens a desktop window when a supported backend is available. Use `--no-webview` to open it in the browser or `--no-browser` to run only the local server.
 
 Persistent restoration of the last scan is **disabled by default** to avoid mixing old state into a new session. If needed for diagnostics, enable it explicitly with:
 
@@ -112,10 +116,7 @@ python main.py
 - Windows 10 or Windows 11 (64-bit) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the Windows installer and desktop window
 - OS permissions to read a physical disk. On Linux and macOS, attached disks appear in the drive list alongside mounted folders.
 
-Optional:
-
-- Official packages include `smartctl`, its drive database, licence, and corresponding source. Running RevivaX from source can use smartmontools installed through a system package manager. The SMART screen shows which engine is available.
-- Inno Setup 6, only if you want to generate the Windows installer
+Official 2.0.0 packages include `smartctl` 7.5, its drive database, licence, and corresponding source. When running from source, RevivaX can use smartmontools installed through a system package manager. The SMART screen shows which engine is available. Building the Windows installer requires Inno Setup 6.
 
 ## ▶️ Quick Start
 
@@ -123,13 +124,13 @@ Download `RevivaX-Setup.exe` from the [latest GitHub release](https://github.com
 
 Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and choose a **Recovery destination** before extracting them.
 
-Use a separate physical drive for disk images and recovered files. **Image first** is selected by default for physical disks. The imaging controls pause, resume, or stop the copy and preserve a checkpoint. Deep scans can inspect NTFS, FAT32, and exFAT volume images or locate these filesystems within GPT and MBR disk images. Use **Export report** to save a JSON record of scan and recovery evidence.
+Use a separate physical drive for disk images and recovered files. **Image first** is selected by default for physical disks. The imaging controls pause, resume, or stop the copy and preserve a checkpoint. Deep scans can inspect supported volume layouts within GPT and MBR disk images. Use **Export report** to save a JSON record of scan and recovery evidence, or **Export session** to share a portable copy of the results for review.
 
 ### Recovery coverage
 
 In **Recovery → Browse the format catalog**, search by extension or format name. The catalog is grouped by use and shows the detection method for each entry.
 
-In the results, combine search by name, extension or original path with size, file state and discovery filters. The selection count shows how many selected files are currently visible through those filters.
+In the results, combine search by name, extension or original path with size, file state and discovery filters. The selection count shows how many selected files match the current filters across all pages. Use the eye button to open a preview. When a scan is stopped, the results found so far remain available for selection and recovery.
 
 Open **Saved sessions** in Recovery to revisit a completed or stopped scan. Local folder and image sessions allow preview and recovery when the saved source identity and candidate file still match. Sessions from physical devices whose identity cannot be confirmed, older histories without an identity record, and imported portable sessions are available for review. Exported sessions include result paths and metadata and may contain private information. A session reopens results already found. Resuming the scanner itself across restarts is a separate capability.
 
@@ -167,7 +168,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-RevivaX opens in a desktop window when WebView2 is available. To use a browser, run `python main.py --no-webview` or open the local address shown in the terminal:
+On Windows, RevivaX opens in a desktop window when WebView2 is available. To use a browser, run `python main.py --no-webview` or open the local address shown in the terminal:
 
 ```text
 http://127.0.0.1:5000
@@ -205,14 +206,9 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Covered scenarios include:
+Tests cover raw images, NTFS/FAT32/exFAT/ext4 fixtures, imaging, format validation, previews, and reopening completed and stopped sessions. The [release workflow](.github/workflows/release.yml) tests the installed Windows application, native disk reads from disposable devices, and the Linux/macOS archives. The 2.0.0 validation ran on Ubuntu 22.04 and 24.04 in x64 and ARM64, macOS 15 on Intel and Apple Silicon, and macOS 26 on Apple Silicon. These runs exercise virtual machines and disposable devices. Feedback from physical disks should include the OS version, CPU architecture, and the type of source used.
 
-- raw image file scanning,
-- NTFS, FAT32, and exFAT metadata using synthetic fixtures,
-- raw imaging and format validation,
-- API-based scan flow,
-- recovery flow,
-- export flow.
+Run the [reproducible recovery benchmark](CONTRIBUTING.md#recovery-benchmark) to compare extracted contents by SHA-256 on synthetic disk images. The baseline reports exact matches and partial or nonmatching outputs separately.
 
 ## 📦 Packaging
 

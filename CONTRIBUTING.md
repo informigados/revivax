@@ -144,6 +144,10 @@ From the project root, run `python -m scripts.benchmark_recovery path/to/new-run
 
 For manual comparison, generate inputs with `--fixtures-only`, extract each image with the same declared policy, and keep the results in subdirectories named after each fixture. Run the benchmark again with a new output directory and `--compare path/to/extractions --tool "Product version, edition, scan mode"`. Maintain separate time and memory measurements for tools run independently. Use synthetic images for shared reports.
 
+## Package testing
+
+The [release workflow](.github/workflows/release.yml) builds packages on native GitHub-hosted Windows, Linux, and macOS runners. It tests the Windows installer, scanning and recovery from disposable Linux and macOS disks, and archive compatibility on additional OS images. For physical-machine feedback, include the package or commit, OS version, CPU architecture, device type and connection, and the steps used. Use synthetic data in attachments and redact local paths from logs or session files.
+
 ## 📄 License
 
 By contributing, you agree that your contributions will be licensed under the repository's [MIT License](LICENSE).

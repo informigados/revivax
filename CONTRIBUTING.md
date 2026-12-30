@@ -4,20 +4,25 @@
 
 Thank you for contributing to RevivaX.
 
-This project is a Windows-focused, local-first recovery system. Changes should preserve the core product assumptions:
+RevivaX is a local-first recovery system for Windows, Linux, and macOS. Changes should preserve these core assumptions:
 
 - source scanning must remain read-only,
 - the dashboard must stay local-only by default,
 - recovery writes must go to explicit output targets,
-- Windows execution remains the primary supported workflow.
+- direct raw-drive access uses the Windows adapter,
+- folder, mounted-volume, and disk-image workflows should remain usable on Linux and macOS.
 
 ## 🧱 Development Setup
 
-Use Python 3.10 or newer on Windows.
+Use Python 3.10 or newer.
 
 ```bash
 python -m venv venv
-venv\Scripts\activate
+```
+
+Activate the environment with `venv\Scripts\activate` on Windows or `source venv/bin/activate` on Linux and macOS. Then run:
+
+```sh
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
@@ -85,6 +90,12 @@ If your change touches launch/startup behavior, also verify:
 Use synthetic sample files or disk images for recovery tests. For UI changes, check English and the default Brazilian Portuguese on desktop and narrow screens. For packaging changes, smoke-test the generated executable and the native folder picker.
 
 For path changes, test local drives, resolved destinations, protected directories, and output paths outside the selected recovery folder. Check the CodeQL results for the release commit.
+
+## Release builds
+
+The [build workflow](.github/workflows/release.yml) tests and packages Windows x64, Linux x64 and ARM64, and macOS x64 and ARM64. It smoke-tests the extracted Linux and macOS archives through the local API.
+
+Before pushing a release tag, make sure it matches the version in `core/__init__.py`, `installer.iss`, and `CHANGELOG.md`. The tag workflow publishes all five packages and their SHA-256 checksums after the platform builds succeed.
 
 ## 📝 Pull Request Guidance
 

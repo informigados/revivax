@@ -6,12 +6,12 @@
   </picture>
 </p>
 
-**Local file recovery for Windows**
+**Local file recovery for Windows, Linux, and macOS**
 
 <p align="left">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?logo=windows&logoColor=white" alt="Windows 10/11">
+  <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6" alt="Windows, Linux, and macOS downloads"></a>
   <img src="https://img.shields.io/badge/backend-Flask-000000?logo=flask&logoColor=white" alt="Flask">
   <a href="https://github.com/informigados/revivax/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/security-policy-2563eb" alt="Security Policy"></a>
   <a href="https://github.com/informigados/revivax/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-f59e0b" alt="Contributing"></a>
@@ -20,13 +20,13 @@
 
 ## 🧭 Overview
 
-**RevivaX** is a Windows-first file recovery system focused on safe, read-only inspection of drives, folders, and raw disk images. It combines a Flask-based local dashboard with a Python recovery engine that can scan by file signatures, estimate recoverability, inspect SMART health data, and carve matching files to a separate output directory.
+**RevivaX** provides read-only inspection of folders and raw disk images on Windows, Linux, and macOS. It combines a local dashboard with a Python engine for signature scans, file recovery, and SMART monitoring. Windows also provides direct raw disk access through its desktop installation.
 
 The current implementation is designed for **local execution only**. The web interface binds to `127.0.0.1`, the scanner avoids writes to scanned devices, and recovery output is written only to explicitly selected destinations.
 
 The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX 1.4.0 recovery workspace and format catalog in English](docs/assets/revivax-en.png)
+![RevivaX 1.5.0 recovery workspace and format catalog in English](docs/assets/revivax-en.png)
 
 ## ✨ Features
 
@@ -106,20 +106,18 @@ python main.py
 
 ## 🛠️ Requirements
 
-- Windows 10 or Windows 11 (64-bit for the installer)
-- [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the desktop window
-- Python 3.10 or newer when running from source
-- Administrator privileges for physical/raw disk access
-- Internet access on first run if dependencies or `smartctl` need to be fetched
+- Python 3.10 or newer when running from source on Windows, Linux, or macOS
+- Windows 10 or Windows 11 (64-bit) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the Windows installer and desktop window
+- Administrator privileges for direct raw disk access on Windows
 
 Optional:
 
-- `smartmontools` installed globally, although RevivaX can also use a local `tools/smartctl.exe` and has a Windows PowerShell fallback for SMART summaries
+- `smartmontools` on your system path for SMART monitoring. Windows also supports a local `tools/smartctl.exe` and a PowerShell fallback.
 - Inno Setup 6, only if you want to generate the Windows installer
 
 ## ▶️ Quick Start
 
-Download `RevivaX-Setup.exe` from the [RevivaX 1.4.0 release](https://github.com/informigados/revivax/releases/tag/v1.4.0), or run `build-installer.bat` to build the installer locally. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. RevivaX opens maximized from the desktop or Start menu. Use the title bar to minimize, restore, maximize, or close the window.
+Download `RevivaX-Setup.exe` from the [latest GitHub release](https://github.com/informigados/revivax/releases/latest), or run `build-installer.bat` to build the installer locally. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. RevivaX opens maximized from the desktop or Start menu. Use the title bar to minimize, restore, maximize, or close the window.
 
 Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and choose a **Recovery destination** before extracting them.
 
@@ -166,6 +164,25 @@ http://127.0.0.1:5000
 ```
 
 If port `5000` is already in use, RevivaX automatically selects the next available local port.
+
+### Linux and macOS
+
+Download the `.tar.gz` archive for your operating system and CPU from the [latest GitHub release](https://github.com/informigados/revivax/releases/latest). Choose `x64` for Intel or AMD 64-bit systems and `arm64` for Apple Silicon or ARM64 Linux. Extract the archive and run `./RevivaX/RevivaX` from the extraction directory. Linux archives are built on Ubuntu 22.04. The macOS archives are ad hoc signed and are not notarized. Use `SHA256SUMS.txt` on the release page to verify a download.
+
+To run from source:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py
+```
+
+RevivaX opens in your default browser. Select a mounted volume from the drive list or enter an absolute path to a folder or disk image. Mounted volumes and folders expose accessible files. Use a raw disk image for signature scans and recovery of deleted files from supported volume images. The folder picker is available with Tk and a graphical session. Path fields also accept manual input.
+
+The Linux data directory is `${XDG_DATA_HOME:-$HOME/.local/share}/revivax`. On macOS it is `~/Library/Application Support/RevivaX`. Set `REVIVAX_HOME` to choose a different directory for runtime data.
+
+To package the browser-based application on the current platform, install `requirements-dev.txt` and run `python -m PyInstaller --noconfirm RevivaX.spec`. Start the resulting executable from `dist/RevivaX/`.
 
 ## 🧪 Validation
 
@@ -262,45 +279,7 @@ Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
 
 ## 📝 Changelog
 
-### 1.4.0
-
-- Moved built-in signatures to JSON and corrected carving offsets for formats with displaced signatures.
-- Added structure-based size detection for AVI, WebP, USTAR, and ISO 9660, and corrected WAV and MOV boundaries.
-- Classified DOCX, XLSX, PPTX, OpenDocument, EPUB, APK, and JAR using ZIP directory entries.
-- Enabled NTFS metadata recovery from volume images, included uncatalogued formats when filesystem metadata is usable, and rejected incomplete NTFS data runs.
-- Added OLE2 subtype detection and opt-in inspection of unclaimed free space in NTFS and FAT32 volume images.
-- Organized the catalog into 11 categories, including development, design, disk images, and system files. Added name-based recovery for common formats and CAB signature detection.
-
-### 1.3.0
-
-- Redesigned all five screens with a desktop sidebar, a compact menu on smaller screens, and a footer that stays at the bottom of short pages.
-- Added light and dark themes with system preference detection and a saved manual choice.
-- Improved the scan setup, progress, result selection, SMART diagnostics, and system logs.
-- Fixed deletion of open recovery logs on Windows and refreshed the English overview screenshot.
-
-### 1.2.0
-
-- Added the RevivaX wordmark for light and dark backgrounds and a matching Windows icon and favicon.
-- The Windows installer selects the desktop shortcut by default and launches a native window with standard window controls.
-- Updated the four interface languages, including navigation labels and scan errors.
-- Refreshed the English screenshot with sample drive data.
-
-### 1.1.1
-
-- Validate scan sources and output paths against local Windows volumes and check the resolved location before writing.
-- Keep recovered files within the selected destination, including when output subdirectories redirect elsewhere.
-- Accept eligible Windows drive letters as sources for disk imaging.
-
-### 1.1.0
-
-- Added raw imaging with resumable checkpoints, SHA-256, and unreadable-block recording.
-- Expanded filesystem-aware scanning and structured validation of recovered files.
-- Fixed result selection after sorting, scan cancellation, and the packaged Windows folder picker.
-- Added an explicit recovery destination and per-file recovery errors.
-
-### 2026-03-20 (1.0.0)
-
-- Initial release.
+See the [changelog](CHANGELOG.md) for release notes and version history.
 
 ## 🤝 Contributing
 

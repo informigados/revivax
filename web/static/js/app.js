@@ -41,9 +41,9 @@ function applyTranslations() {
 
   document.getElementById('catalog-search').placeholder = t('catalog.search');
   const folderInput = document.getElementById('scan-folder-path');
-  if (folderInput) folderInput.placeholder = t('recovery.folderPlaceholder');
+  if (folderInput) folderInput.placeholder = t(supportsRawDevices ? 'recovery.folderPlaceholder' : 'recovery.pathPlaceholder');
   const recoveryOutput = document.getElementById('recovery-output-dir');
-  if (recoveryOutput) recoveryOutput.placeholder = t('image.outputPlaceholder');
+  if (recoveryOutput) recoveryOutput.placeholder = t(supportsRawDevices ? 'image.outputPlaceholder' : 'recovery.destinationPlaceholder');
 
   const browseBtn = folderInput?.parentElement?.querySelector('button');
   if (browseBtn) {
@@ -270,8 +270,12 @@ function getEstimateDescription(estimate) {
   return t('estimate.desc.unknown');
 }
 
+const supportsRawDevices = document.documentElement.dataset.rawDevices === 'true';
+
 function normalizePathForMatch(path) {
-  return String(path || '').replace(/\//g, '\\').replace(/\\+$/, '').toUpperCase();
+  const value = String(path || '');
+  if (supportsRawDevices) return value.replace(/\//g, '\\').replace(/\\+$/, '').toUpperCase();
+  return value.replace(/\/+$/, '') || (value.startsWith('/') ? '/' : '');
 }
 
 function findDriveForPath(path) {
@@ -281,7 +285,8 @@ function findDriveForPath(path) {
   state.drives.forEach(drive => {
     const mountpoint = normalizePathForMatch(drive.mountpoint || drive.device);
     if (!mountpoint) return;
-    if (normalizedPath === mountpoint || normalizedPath.startsWith(`${mountpoint}\\`)) {
+    const prefix = supportsRawDevices ? mountpoint + '\\' : (mountpoint === '/' ? '/' : mountpoint + '/');
+    if (normalizedPath === mountpoint || normalizedPath.startsWith(prefix)) {
       const bestLen = bestMatch ? normalizePathForMatch(bestMatch.mountpoint || bestMatch.device).length : -1;
       if (mountpoint.length > bestLen) {
         bestMatch = drive;
@@ -296,7 +301,7 @@ function getFolderScanPreviewContext() {
   const requestedMode = document.getElementById('scan-mode')?.value || 'quick';
   const drive = folderPath ? findDriveForPath(folderPath) : null;
   const filesystem = String(drive?.fstype || '').toUpperCase();
-  const supportsDeepFolderScan = filesystem === 'NTFS';
+  const supportsDeepFolderScan = supportsRawDevices && filesystem === 'NTFS';
   return {
     source_kind: 'folder',
     filesystem,
@@ -336,7 +341,7 @@ function getFolderLegendContent(context) {
     return {
       tone: 'warning',
       title: t('recovery.folderLegendFallbackTitle'),
-      body: `${filesystemHint} ${t('recovery.folderLegendDeepUnsupported')}`,
+      body: `${filesystemHint} ${t(supportsRawDevices ? 'recovery.folderLegendDeepUnsupported' : 'recovery.mountedVolumeLimit')}`,
     };
   }
 
@@ -530,7 +535,7 @@ function updateDriveSelect() {
   select.innerHTML = `<option value="">${t('recovery.selectDrive')}</option>`;
   state.drives.forEach(drive => {
     const opt = document.createElement('option');
-    opt.value = drive.device || drive.mountpoint;
+    opt.value = drive.scan_target || drive.device || drive.mountpoint;
     const totalGB = drive.total ? (drive.total / 1024 / 1024 / 1024).toFixed(1) : '?';
     const freeGB  = drive.free  ? (drive.free  / 1024 / 1024 / 1024).toFixed(1) : '?';
     const mp = drive.mountpoint ? drive.mountpoint.replace(/\\$/, '') : null;
@@ -758,6 +763,7 @@ async function resetScanState({ clearServer = false, preserveControls = true } =
 
   clearLocalScanState({ preserveControls });
   document.getElementById('recovery-errors')?.classList.add('hidden');
+  document.getElementById('recovery-repair-summary')?.classList.add('hidden');
 }
 
 async function prepareNewScan() {
@@ -774,7 +780,7 @@ function toggleForensicImageOptions() {
   const panel = document.getElementById('forensic-image-panel');
   const options = document.getElementById('forensic-image-options');
   const checkbox = document.getElementById('forensic-image-first');
-  const enabled = scanSource === 'drive';
+  const enabled = supportsRawDevices && scanSource === 'drive';
 
   if (!panel || !options || !checkbox) return;
   panel.classList.toggle('hidden', !enabled);
@@ -1308,7 +1314,8 @@ function displayScanResults() {
     const fragmentLabel = result.fragment_kind === 'text' ? t('raw.text') : t('raw.binary');
     const filename = result.fragment_kind ? fragmentLabel : (result.filename || result.extension.toUpperCase());
     const category = result.category || getCategoryByExtension(result.extension);
-    const categoryLabel = result.fragment_kind ? t('raw.labelShort') : translateCategory(category);
+    const categoryLabel = result.heuristic_reconstruction ? t('recovery.heuristicReconstruction')
+      : result.fragment_kind ? t('raw.labelShort') : translateCategory(category);
     const detectionLabel = /^(filesystem:|ntfs:|fat32:|exfat:)/.test(result.signature_matched || '')
       ? t('catalog.metadata') : '';
     const confColor = result.confidence >= 0.8 ? 'text-success' : result.confidence >= 0.5 ? 'text-warning' : 'text-danger';
@@ -1495,6 +1502,11 @@ function updatePageCheckbox(items) {
 }
 
 function updateRecoverButton() {
+  const canExportAlternatives = state.scanResults.some(
+    item => item.alternative_count > 0 && state.selectedFiles.has(item.index),
+  );
+  document.getElementById('recovery-alternatives-option').classList.toggle('hidden', !canExportAlternatives);
+  document.getElementById('recovery-export-alternatives').disabled = !canExportAlternatives;
   const btn = document.getElementById('btn-recover');
   if (btn) {
     if (state.selectedFiles.size > 0) {
@@ -1530,10 +1542,16 @@ async function recoverSelected() {
   const indices = Array.from(state.selectedFiles);
   const outputDir = document.getElementById("recovery-output-dir").value.trim();
   if (!outputDir) { showToast(t("recovery.outputRequired"), "warning"); return; }
+  const attemptRepair = document.getElementById('recovery-attempt-repair').checked;
+  const alternatives = document.getElementById('recovery-export-alternatives');
   try {
-    const response = await apiPost('/recover/start', { indices, output_dir: outputDir, job_id: state.currentJob });
+    const response = await apiPost('/recover/start', {
+      indices, output_dir: outputDir, job_id: state.currentJob, attempt_repair: attemptRepair,
+      export_alternatives: !alternatives.disabled && alternatives.checked,
+    });
     if (response.success) {
       document.getElementById('recovery-errors').classList.add('hidden');
+      document.getElementById('recovery-repair-summary').classList.add('hidden');
       showToast(response.message, 'success');
       pollRecoveryResults();
     } else throw new Error(response.error);
@@ -1558,6 +1576,19 @@ async function loadRecoveryResults() {
       const successful = response.results.filter(r => r.success).length;
       document.getElementById('recovered-files').textContent = successful;
       const failed = response.total - successful;
+      const repairs = response.results.map(item => item.repair).filter(Boolean);
+      const alternatives = response.results.flatMap(item => item.alternative_reconstructions || []);
+      const outcomes = [
+        ['recovery.repairedCopies', repairs.filter(item => item.repaired_path).length],
+        ['recovery.missingVideoIndex', repairs.filter(item => item.operation === 'missing_video_index').length],
+        ['recovery.repairErrors', repairs.filter(item => item.operation === 'repair_error').length],
+        ['recovery.alternativesSaved', alternatives.filter(item => item.path).length],
+        ['recovery.alternativesFailed', alternatives.filter(item => item.error).length],
+      ];
+      const summary = document.getElementById('recovery-repair-summary');
+      summary.textContent = outcomes.filter(([, count]) => count > 0)
+        .map(([key, count]) => t(key, { count })).join(' ');
+      summary.classList.toggle('hidden', !summary.textContent);
       if (failed) {
         showToast(t('recovery.resultsFailed', { count: failed }), 'error');
         const details = document.getElementById('recovery-errors');

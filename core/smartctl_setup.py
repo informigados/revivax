@@ -92,6 +92,8 @@ def ensure_smartctl() -> Optional[str]:
                 return str(p)
 
     # 5. Download automático
+    if os.name != 'nt':
+        return None
     logger.info("smartctl não encontrado localmente. Baixando automaticamente...")
     return _download_smartctl()
 

@@ -24,12 +24,20 @@ def get_runtime_root() -> Path:
     Prioridade:
     1. `REVIVAX_HOME`
     2. `%LOCALAPPDATA%\\RevivaX` no Windows empacotado
-    3. `~/.revivax` em outros ambientes empacotados
-    4. raiz do projeto em modo fonte
+    3. diretório de dados do usuário no macOS e Linux
+    4. raiz do projeto no Windows em modo fonte
     """
     custom_home = os.environ.get("REVIVAX_HOME", "").strip()
     if custom_home:
         return Path(custom_home).expanduser().resolve()
+
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / APP_NAME
+    if sys.platform.startswith("linux"):
+        data_home = Path(os.environ.get("XDG_DATA_HOME", ""))
+        if not data_home.is_absolute():
+            data_home = Path.home() / ".local" / "share"
+        return data_home / "revivax"
 
     if is_frozen():
         if os.name == "nt":

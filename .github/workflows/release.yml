@@ -1,0 +1,128 @@
+name: Build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: windows-x64
+          - runner: ubuntu-22.04
+            platform: linux-x64
+          - runner: ubuntu-22.04-arm
+            platform: linux-arm64
+          - runner: macos-15-intel
+            platform: macos-x64
+          - runner: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Validate release tag
+        if: github.ref_type == 'tag'
+        run: python -c "import os; from core import __version__; assert os.environ['GITHUB_REF_NAME'] == 'v' + __version__"
+      - run: python -m pytest -q
+      - run: python -m PyInstaller --noconfirm RevivaX.spec
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $compiler /Qp '/Odist\release' installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path 'dist/release/RevivaX-Setup.exe' -PathType Leaf)) {
+            throw 'Installer is missing from dist/release'
+          }
+      - name: Package and test Linux or macOS archive
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir -p dist/release
+          cp LICENSE dist/RevivaX/
+          version="$(python -c 'from core import __version__; print(__version__)')"
+          archive="dist/release/RevivaX-${version}-${PLATFORM}.tar.gz"
+          COPYFILE_DISABLE=1 tar -C dist -czf "$archive" RevivaX
+          test_dir="$(mktemp -d)"
+          tar -xzf "$archive" -C "$test_dir"
+          REVIVAX_TEST_EXECUTABLE="$test_dir/RevivaX/RevivaX" python -m pytest -q tests/test_platform_runtime.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: revivax-${{ matrix.platform }}
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish tagged release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: revivax-*
+          path: release
+          merge-multiple: true
+      - name: Verify downloads and generate checksums
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cd release
+          test -s RevivaX-Setup.exe
+          for platform in linux-x64 linux-arm64 macos-x64 macos-arm64; do
+            test -s "RevivaX-${version}-${platform}.tar.gz"
+          done
+          sha256sum RevivaX-* > SHA256SUMS.txt
+      - name: Publish release with changelog notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"]
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          sections = changelog.split("\n## ")
+          notes = next(section.partition("\n")[2].strip()
+                       for section in sections if section.partition("\n")[0] == tag[1:])
+          if not notes:
+              raise ValueError("Release notes are empty")
+          Path("release-notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --latest \
+            --title "RevivaX ${GITHUB_REF_NAME#v}" --notes-file release-notes.md

@@ -10,7 +10,7 @@ import logging
 import base64
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 import threading
 
@@ -20,6 +20,7 @@ from .formats import (
     RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
 )
 from .io import BytesMediaReader, FileMediaReader
+from .repairs import repair_recovered_file
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,9 @@ class CarveResult:
     hash_sha256: Optional[str]
     error_message: Optional[str] = None
     verification_status: str = "unknown"  # verified, partial, corrupted, unknown
+    repair: Optional[Dict] = None
+    reconstruction: Optional[List[Dict]] = None
+    alternative_reconstructions: Optional[List[Dict]] = None
 
 
 class FileCarver:
@@ -341,12 +345,14 @@ class FileCarver:
         verify: bool,
     ) -> CarveResult:
         bytes_read = 0
+        created = False
         md5 = hashlib.md5()
         sha256 = hashlib.sha256()
 
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with self._open_source_for_carving(source_device) as drive, open(output_path, 'xb') as out_f:
+                created = True
                 for extent in source_extents:
                     if self._stop_event.is_set():
                         raise Exception("Operação cancelada pelo usuário")
@@ -374,9 +380,10 @@ class FileCarver:
                         bytes_read += len(chunk)
                         remaining_in_extent -= len(chunk)
 
-                if bytes_read == 0:
-                    output_path.unlink(missing_ok=True)
-                    raise IOError("Nenhum dado lido a partir dos extents.")
+            if bytes_read == 0:
+                raise IOError("Nenhum dado lido a partir dos extents.")
+            if (scan_result.metadata or {}).get('fragment_hypothesis') and bytes_read != scan_result.size:
+                raise IOError("Leitura incompleta dos fragmentos da reconstrução.")
 
             verification_status = 'unknown'
             if verify:
@@ -396,6 +403,11 @@ class FileCarver:
                 verification_status=verification_status,
             )
         except Exception as exc:
+            if created:
+                try:
+                    output_path.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("Não foi possível remover a saída incompleta %s", output_path)
             logger.error("Erro ao recuperar arquivo por extents: %s", exc)
             self.stats['files_processed'] += 1
             self.stats['files_failed'] += 1
@@ -521,7 +533,9 @@ class FileCarver:
                        drive_path: str,
                        scan_results: List[ScanResult],
                        progress_callback: Optional[Callable[[int, int, str], None]] = None,
-                       verify: bool = True) -> List[CarveResult]:
+                       verify: bool = True,
+                       attempt_repair: bool = False,
+                       export_alternatives: bool = False) -> List[CarveResult]:
         """
         Extrai múltiplos arquivos
         
@@ -570,6 +584,19 @@ class FileCarver:
             
             # Extrai arquivo
             result = self.carve_file(drive_path, scan_result, str(output_path), verify)
+            if result.success:
+                result.reconstruction = metadata.get('fragment_hypothesis')
+                alternatives = metadata.get('alternate_fragment_hypotheses')
+                if export_alternatives and alternatives:
+                    result.alternative_reconstructions = self._carve_alternatives(
+                        drive_path, scan_result, output_path, alternatives, verify,
+                    )
+                if attempt_repair and not self._stop_event.is_set():
+                    try:
+                        result.repair = repair_recovered_file(Path(result.recovered_path), scan_result.extension)
+                    except (OSError, ValueError) as exc:
+                        logger.warning("Falha no reparo de %s: %s", result.recovered_path, exc)
+                        result.repair = {'operation': 'repair_error'}
             results.append(result)
             
             # Callback de progresso
@@ -580,6 +607,27 @@ class FileCarver:
         
         logger.info(f"Carving concluído: {self.stats['files_success']}/{total} arquivos recuperados")
         
+        return results
+
+    def _carve_alternatives(self, drive_path, scan_result, output_path, alternatives, verify):
+        results = []
+        for rank, parts in enumerate(alternatives, 2):
+            if self._stop_event.is_set():
+                break
+            alt = replace(
+                scan_result, size=sum(part['length'] for part in parts),
+                metadata={**scan_result.metadata, 'source_extents': parts, 'fragment_hypothesis': parts},
+            )
+            path = output_path.with_stem(f"{output_path.stem}_alternative_{rank:02d}")
+            result = self.carve_file(drive_path, alt, str(path), verify)
+            results.append({
+                'rank': rank,
+                'path': result.recovered_path,
+                'sha256': result.hash_sha256,
+                'verification_status': result.verification_status,
+                'fragments': parts,
+                'error': result.error_message,
+            })
         return results
 
     @staticmethod
@@ -759,6 +807,20 @@ class FileCarver:
                 lines.append(f"    MD5: {result.hash_md5}")
                 lines.append(f"    SHA256: {result.hash_sha256}")
                 lines.append(f"    Verificação: {result.verification_status}")
+                if result.reconstruction:
+                    lines.append("    Reconstruído por heurística:")
+                    for part in result.reconstruction:
+                        lines.append(f"      Offset {part['offset']}, {part['length']} bytes")
+                for alternative in result.alternative_reconstructions or []:
+                    lines.append(f"    Hipótese {alternative['rank']}: {alternative['path'] or alternative['error']}")
+                    for part in alternative['fragments']:
+                        lines.append(f"      Offset {part['offset']}, {part['length']} bytes")
+                if result.repair:
+                    lines.append(f"    Reparo/diagnóstico: {result.repair['operation']}")
+                    if result.repair.get('report_path'):
+                        lines.append(f"    Relatório de reparo: {result.repair['report_path']}")
+                    if result.repair.get('repaired_path'):
+                        lines.append(f"    Cópia reparada: {result.repair['repaired_path']}")
             else:
                 lines.append(f"    Erro: {result.error_message}")
         

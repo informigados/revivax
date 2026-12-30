@@ -2,7 +2,7 @@
 
 ## 🔐 Supported Scope
 
-RevivaX is a **local-only Windows application** for read-only scanning, recovery analysis, and selective file carving.
+RevivaX is a **local-only application** for read-only scanning, recovery analysis, and selective file carving on Windows, Linux, and macOS.
 
 Security-sensitive areas include:
 
@@ -15,7 +15,7 @@ Security-sensitive areas include:
 
 ## ✅ Supported Versions
 
-Security fixes target the latest release, **1.4.0**, and the `main` branch. Download updates from [GitHub Releases](https://github.com/informigados/revivax/releases).
+Security fixes target the latest stable release and the `main` branch. Download updates from [GitHub Releases](https://github.com/informigados/revivax/releases).
 
 ## 📣 Reporting a Vulnerability
 
@@ -40,8 +40,8 @@ Maintainers:
 Please include as much of the following as possible:
 
 - affected version or commit,
-- Windows version,
-- whether the issue occurs in source mode or packaged `.exe` mode,
+- operating system version and CPU architecture,
+- whether the issue occurs when running from source or from a release package,
 - whether administrator privileges are required,
 - exact request payload or local input used,
 - redacted logs or screenshots if relevant,
@@ -58,11 +58,11 @@ Please include as much of the following as possible:
 
 ## 🛡️ Current Security Design
 
-RevivaX assumes the Windows account and machine running it are trusted. The dashboard can perform administrative operations when started with elevated privileges.
+RevivaX assumes the account and machine running it are trusted. On Windows, the dashboard can perform administrative operations when started with elevated privileges.
 
 - The web server binds to `127.0.0.1` and accepts loopback hostnames.
-- Scan and imaging operations open source devices for reading.
-- Recovery and imaging validate local Windows volumes and check resolved destinations for protected directories and detectable overlap with the source.
+- Scan and imaging operations open sources for reading. Direct raw-device access uses the Windows adapter.
+- Recovery and imaging check resolved destinations for protected directories and detectable overlap with the source.
 - Recovered files are confined to the selected output folder, including its format subdirectories.
 - The SMART API validates device identifiers.
 - Logs, manifests, and exported results can contain local paths or filenames. Redact those details before sharing.

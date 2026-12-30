@@ -21,6 +21,23 @@ class FreeFragment:
     entropy: float
 
 
+class FreeClusterWindow:
+    """Expose only a contiguous run of eligible clusters already read."""
+
+    def __init__(self, source_id, offset, data, cluster_size):
+        self.source_id = source_id
+        self.offset = offset
+        self.size = offset + len(data)
+        self._sector_size = cluster_size
+        self.data = data
+
+    def read_at(self, offset, length):
+        if offset < self.offset or length <= 0:
+            return b""
+        start = offset - self.offset
+        return self.data[start:start + length]
+
+
 def _classify(data: bytes) -> tuple[str, float]:
     sample = data[:65536]
     frequencies = Counter(sample)
@@ -40,7 +57,7 @@ def _classify(data: bytes) -> tuple[str, float]:
 
 
 def find_free_fragments(reader, *, cluster_size, sector_size, start, count, is_free, extents,
-                        checkpoint, progress) -> tuple[list[FreeFragment], str, int]:
+                        checkpoint, progress, visit=None) -> tuple[list[FreeFragment], str, int]:
     """Visit confirmed-free, unclaimed clusters and split at empty sectors."""
     if cluster_size < sector_size or cluster_size % sector_size:
         return [], "unavailable", 0
@@ -87,9 +104,19 @@ def find_free_fragments(reader, *, cluster_size, sector_size, start, count, is_f
             unreadable = True
             continue
 
+        reconstructed = visit(FreeClusterWindow(reader.source_id, offset, data, cluster_size)) if visit else []
+        reconstructed_index = 0
+
         segment = None
         for pos in range(0, requested + sector_size, sector_size):
-            nonzero = pos < requested and data[pos:pos + sector_size] != empty
+            at = offset + pos
+            while reconstructed_index < len(reconstructed) and reconstructed[reconstructed_index][1] <= at:
+                reconstructed_index += 1
+            covered = (
+                reconstructed_index < len(reconstructed)
+                and reconstructed[reconstructed_index][0] < at + sector_size
+            )
+            nonzero = pos < requested and not covered and data[pos:pos + sector_size] != empty
             if nonzero:
                 if segment is None:
                     segment = pos

@@ -15,6 +15,7 @@ from string import ascii_uppercase
 from pathlib import Path, PureWindowsPath
 from datetime import datetime
 from functools import wraps
+from importlib.util import find_spec
 from typing import Dict, List, Optional
 
 from flask import Flask, Response, render_template, jsonify, request, send_from_directory
@@ -181,7 +182,7 @@ API_TRANSLATIONS = {
         'export.csv.type': 'Tipo',
         'export.csv.extension': 'Extensão',
         'export.csv.confidence': 'Confiança',
-        'browse.windows_only': 'Seletor nativo disponível apenas no Windows.',
+        'browse.unavailable': 'Seletor de pastas indisponível. Digite o caminho no campo.',
         'browse.dialog_title': 'Selecione a pasta para varredura',
         'download.invalid_filename': 'Nome de arquivo inválido.',
         'download.not_found': 'Arquivo não encontrado.',
@@ -236,7 +237,7 @@ API_TRANSLATIONS = {
         'export.csv.type': 'Type',
         'export.csv.extension': 'Extension',
         'export.csv.confidence': 'Confidence',
-        'browse.windows_only': 'Native picker is only available on Windows.',
+        'browse.unavailable': 'Folder picker unavailable. Enter the path in the field.',
         'browse.dialog_title': 'Select the folder to scan',
         'download.invalid_filename': 'Invalid file name.',
         'download.not_found': 'File not found.',
@@ -291,7 +292,7 @@ API_TRANSLATIONS = {
         'export.csv.type': 'Tipo',
         'export.csv.extension': 'Extensão',
         'export.csv.confidence': 'Confiança',
-        'browse.windows_only': 'O seletor nativo só está disponível no Windows.',
+        'browse.unavailable': 'Seletor de pastas indisponível. Introduza o caminho no campo.',
         'browse.dialog_title': 'Selecione a pasta para analisar',
         'download.invalid_filename': 'Nome de ficheiro inválido.',
         'download.not_found': 'Ficheiro não encontrado.',
@@ -346,7 +347,7 @@ API_TRANSLATIONS = {
         'export.csv.type': 'Tipo',
         'export.csv.extension': 'Extensión',
         'export.csv.confidence': 'Confianza',
-        'browse.windows_only': 'El selector nativo solo está disponible en Windows.',
+        'browse.unavailable': 'Selector de carpetas no disponible. Escribe la ruta en el campo.',
         'browse.dialog_title': 'Seleccione la carpeta para escanear',
         'download.invalid_filename': 'Nombre de archivo no válido.',
         'download.not_found': 'Archivo no encontrado.',
@@ -549,7 +550,10 @@ def _normalize_scan_target_input(raw_path: object) -> str:
                 if windows_path[:2].upper() == root[:2]:
                     return root[:2]
             raise ValueError("volume is unavailable")
-    return _normalize_local_path(candidate)
+    resolved = _normalize_local_path(candidate)
+    if os.name != 'nt' and not (os.path.isdir(resolved) or os.path.isfile(resolved)):
+        raise ValueError("scan target must be a mounted directory or a regular file")
+    return resolved
 
 
 def _reset_progress() -> None:
@@ -611,18 +615,32 @@ def _is_restricted_output_dir(path: Path) -> bool:
 
         return any(path.is_relative_to(Path(os.path.realpath(root))) for root in protected_roots)
 
+    protected = ('/etc', '/bin', '/usr', '/dev')
+    if sys.platform == 'darwin':
+        protected += ('/System', '/Library', '/private/var/db', '/private/var/root')
+    else:
+        protected += ('/var', '/boot', '/root', '/proc', '/sys')
     return (
         path == Path('/')
         or any(
             path.is_relative_to(Path(os.path.realpath(root)))
-            for root in ('/etc', '/bin', '/usr', '/var', '/boot', '/root', '/dev', '/proc', '/sys')
+            for root in protected
         )
     )
 
 
 def _destination_is_source(source: str, destination: Path, *, raw_volume: bool = False) -> bool:
-    if destination.is_relative_to(Path(source)):
-        return True
+    source_path = Path(source)
+    if destination.is_relative_to(source_path):
+        if os.name == 'nt' or not source_path.is_dir():
+            return True
+        # Folder scans stay on the source filesystem. A separate mount can live
+        # inside that directory tree, including beneath '/' on Linux and macOS.
+        try:
+            ancestor = next(path for path in (destination, *destination.parents) if path.exists())
+            return ancestor.stat().st_dev == source_path.stat().st_dev
+        except (OSError, StopIteration):
+            return True
     if os.name != 'nt':
         return False
 
@@ -696,7 +714,8 @@ def image_progress_callback(current: int, total: int, message: str) -> None:
 # ── Rota principal ─────────────────────────────────────────────────────────────
 @app.route('/')
 def index():
-    return render_template('index.html', version=__version__)
+    return render_template('index.html', version=__version__, raw_devices=os.name == 'nt',
+                           folder_picker=_folder_picker_available())
 
 
 # ── API: Drives ────────────────────────────────────────────────────────────────
@@ -1065,6 +1084,8 @@ def get_scan_results():
                 'signature_matched': r.signature_matched,
                 'is_fragmented':     r.is_fragmented,
                 'fragment_kind':     (r.metadata or {}).get('fragment_kind'),
+                'heuristic_reconstruction': bool((r.metadata or {}).get('fragment_hypothesis')),
+                'alternative_count': len((r.metadata or {}).get('alternate_fragment_hypotheses') or []),
             })
         results.sort(key=lambda x: x['confidence'], reverse=True)
 
@@ -1143,6 +1164,7 @@ def start_recovery():
         data       = request.get_json(force=True, silent=True) or {}
         indices    = data.get('indices')
         output_dir = data.get('output_dir')
+        options = {key: True for key in ('attempt_repair', 'export_alternatives') if data.get(key) is True}
         recover_lang = _get_request_lang()
 
         job = recovery_manager.get_current_job() if recovery_manager else None
@@ -1182,7 +1204,7 @@ def start_recovery():
         def _do_recovery():
             recovery_manager.carver.output_dir = out
             try:
-                results = recovery_manager.carve_selected(source, selected)
+                results = recovery_manager.carve_selected(source, selected, **options)
                 job.carve_results = results
                 n = len([r for r in results if r.success])
                 logger.info("Recuperação concluída: %d arquivo(s) recuperado(s).", n)
@@ -1235,6 +1257,9 @@ def get_recovery_results():
             'hash_sha256':              r.hash_sha256,
             'verification_status':      r.verification_status,
             'error_message':            r.error_message,
+            'repair':                   r.repair,
+            'reconstruction':           r.reconstruction,
+            'alternative_reconstructions': r.alternative_reconstructions,
         } for r in job.carve_results]
 
         return jsonify({
@@ -1391,10 +1416,10 @@ def export_results():
 
 @app.route('/api/browse-folder', methods=['POST'])
 def browse_folder():
-    """Open the Windows folder picker in a separate GUI process."""
+    """Open the folder picker in a separate GUI process."""
     try:
-        if os.name != 'nt':
-            return jsonify({'success': False, 'error': _api_t('browse.windows_only')}), 400
+        if not _folder_picker_available():
+            return jsonify({'success': False, 'error': _api_t('browse.unavailable')}), 400
 
         browse_title = _api_t('browse.dialog_title')
         
@@ -1419,15 +1444,23 @@ def browse_folder():
                 encoding='utf-8',
                 timeout=120,
                 env=child_env,
-                creationflags=sp.CREATE_NO_WINDOW,
+                creationflags=sp.CREATE_NO_WINDOW if os.name == 'nt' else 0,
             ).rstrip('\r\n')
 
         if out:
             return jsonify({'success': True, 'path': out})
         else:
             return jsonify({'success': False, 'cancelled': True})
+    except (sp.CalledProcessError, sp.TimeoutExpired):
+        return jsonify({'success': False, 'error': _api_t('browse.unavailable')}), 503
     except Exception as exc:
         return _internal_error_response("Erro ao abrir seletor de pasta", exc)
+
+
+def _folder_picker_available():
+    if sys.platform.startswith('linux') and not os.environ.get('DISPLAY'):
+        return False
+    return find_spec('tkinter') is not None
 
 
 def choose_folder():

@@ -50,8 +50,10 @@ from .formats import (
     CABParser, ISO9660Parser, JPEGParser, MP3Parser, MP4MOVParser, OLEParser, PDFParser, PNGParser,
     RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
 )
-from .formats.zip_openxml import MAX_CARVE_SIZE
+from .formats.base import FormatValidation
+from .formats.zip_openxml import MAX_CARVE_SIZE, MAX_REPAIR_BYTES
 from .free_fragments import find_free_fragments
+from .fragments import reconstruct_aligned, reconstruct_png
 from .io.media import BytesMediaReader, FileMediaReader
 from .scoring import score_from_validation
 from .signatures import FileSignature, SignatureCatalog
@@ -118,7 +120,7 @@ def _is_directory_scan_target(target_path: str) -> bool:
             return normalized.rstrip('\\') not in {normalized[:2], normalized[:3]}
         return False
 
-    return target_path != '/'
+    return os.path.isdir(target_path)
 
 
 def _get_partition_for_path(target_path: str) -> Optional[Dict]:
@@ -492,7 +494,8 @@ class DiskScanner:
     @staticmethod
     def _classify_signature(signature, validation):
         if validation and validation.status != 'corrupt':
-            if signature.extension in ('zip', 'ole') and validation.status == 'valid':
+            if ((signature.extension in ('zip', 'ole') and validation.status == 'valid')
+                    or (signature.extension == 'zip' and validation.details.get('has_local_prefix'))):
                 return SIGNATURES_BY_EXTENSION[validation.details['extension']]
             if signature.extension == 'mp4' and validation.details.get('brands', [])[:1] == ['qt  ']:
                 return SIGNATURES_BY_EXTENSION['mov']
@@ -518,6 +521,16 @@ class DiskScanner:
         else:
             scan_limit = estimate(drive, offset, signature, reader.size)
         validation = self._validate_format(reader, offset, scan_limit, extension)
+        if not quick and validation is not None:
+            reconstructed = self._reconstruct_raw(reader, offset, limit, signature, validation, pattern, selected)
+            if reconstructed:
+                return reconstructed
+        if extension == 'zip' and not quick and validation and validation.status == 'partial':
+            size, subtype = parser.local_prefix(reader, offset, min(scan_limit, MAX_REPAIR_BYTES))
+            if size:
+                validation.size_estimate = size
+                validation.details['extension'] = subtype
+                validation.details['has_local_prefix'] = True
         if extension == 'zip' or signature.require_header:
             if validation is None or not validation.size_estimate or validation.status == 'corrupt':
                 return None, anchor + 1
@@ -530,7 +543,9 @@ class DiskScanner:
         actual = self._classify_signature(signature, validation)
         size = validation.size_estimate if validation and validation.size_estimate else scan_limit
         size = min(size, limit)
-        verified_boundary = bool(validation and validation.status == 'valid' and validation.size_estimate)
+        verified_boundary = bool(validation and validation.size_estimate and (
+            validation.status == 'valid' or validation.details.get('has_local_prefix')
+        ))
         skip = size if verified_boundary else min(size, max(signature.min_size, reader._sector_size * 4))
         next_anchor = max(anchor + len(pattern), offset + skip)
         if actual.extension not in selected:
@@ -550,6 +565,55 @@ class DiskScanner:
             extents=[Extent(offset=offset, length=size)] if size else [],
         )
         return result, next_anchor
+
+    def _reconstruct_raw(self, reader, offset, limit, signature, validation, pattern, selected):
+        extension = signature.extension
+        if extension == 'png' and extension in selected and validation.status == 'partial' and not validation.found_footer:
+            reconstructed = reconstruct_png(reader, offset, reader._sector_size)
+            if not reconstructed:
+                return None
+            fragments, alternatives = reconstructed
+            validation = FormatValidation('valid', 'png', 1.0, None, True, True)
+        elif (extension == 'pdf' and validation.found_header) or (
+            extension in ('zip', 'jpg', 'jpeg', 'mp4', 'mov') and validation.status == 'partial'
+        ) or (
+            extension in ('mp4', 'mov') and validation.found_header
+            and validation.status == 'corrupt' and validation.details.get('boxes')
+        ):
+            reconstructed = reconstruct_aligned(reader, offset, reader._sector_size, extension, limit)
+            if not reconstructed:
+                return None
+            fragments, alternatives, validation = reconstructed
+        else:
+            return None
+        actual = self._classify_signature(signature, validation)
+        if actual.extension not in selected:
+            return None
+        if actual.extension in ('mp4', 'mov') and any(
+            brand in {'avif', 'avis', 'heic', 'heix', 'mif1', 'msf1', 'M4A '}
+            for brand in validation.details.get('brands', [])[:1]
+        ):
+            return None
+
+        extents = [Extent(part.offset, part.length) for part in fragments]
+        size = sum(part.length for part in fragments)
+        validation.size_estimate = size
+        validation.structural_score = min(validation.structural_score, fragments[-1].structural_score)
+        validation.details['reconstruction'] = 'sector_aligned_gap'
+        result = self._build_scan_result(
+            source_id=reader.source_id, offset=offset, size=size, signature=actual,
+            matched_signature=pattern, discovery_method='heuristic_reconstruction',
+            metadata={
+                'source_device': reader.source_id,
+                'source_extents': [{'offset': part.offset, 'length': part.length} for part in fragments],
+                'fragment_hypothesis': [part.to_metadata() for part in fragments],
+                'alternate_fragment_hypotheses': [
+                    [part.to_metadata() for part in hypothesis] for hypothesis in alternatives
+                ],
+            },
+            is_fragmented=True, validation=validation, extents=extents,
+        )
+        return result, fragments[-1].offset + fragments[-1].length
 
     @staticmethod
     def _metadata_signature(known, extension, include_uncatalogued):
@@ -649,9 +713,43 @@ class DiskScanner:
             if progress_callback:
                 progress_callback(current, total, "Inspecionando espaço não alocado")
 
+        formats = ('png', 'zip', 'pdf', 'jpg', 'jpeg', 'mp4', 'mov')
+        signatures = [SIGNATURES_BY_EXTENSION[extension] for extension in formats]
+        def reconstruct(window):
+            next_offset = window.offset
+            covered = []
+            for pos in range(0, len(window.data), cluster_size):
+                offset = window.offset + pos
+                if offset < next_offset:
+                    continue
+                if self.was_stopped():
+                    break
+                for signature in signatures:
+                    anchor = offset + signature.offset
+                    pattern = next((magic for magic in signature.signatures
+                                    if window.data.startswith(magic, pos + signature.offset)), None)
+                    if pattern is None:
+                        continue
+                    limit = window.size - offset
+                    preliminary = self._validate_format(window, offset, limit, signature.extension)
+                    if preliminary is None:
+                        continue
+                    result = self._reconstruct_raw(
+                        window, offset, limit, signature, preliminary, pattern, formats,
+                    )
+                    if result:
+                        row, next_offset = result
+                        self.results.append(row)
+                        self.stats['files_found'] += 1
+                        covered.extend((part['offset'], part['offset'] + part['length'])
+                                       for part in row.metadata['source_extents'])
+                        break
+            return covered
+
         fragments, status, bytes_examined = find_free_fragments(
             reader, cluster_size=cluster_size, sector_size=sector_size, start=start,
             count=count, is_free=is_free, extents=claimed, checkpoint=checkpoint, progress=progress,
+            visit=reconstruct,
         )
         for fragment in fragments:
             source_extent = {'offset': fragment.offset, 'length': fragment.size}
@@ -664,7 +762,7 @@ class DiskScanner:
                     'fragment_kind': fragment.kind, 'sample_entropy': fragment.entropy,
                 },
             ))
-        self.stats['files_found'] += len(fragments)
+            self.stats['files_found'] += 1
         self.stats['bytes_scanned'] += bytes_examined
         self.last_scan_context['raw_fragments_status'] = status
 
@@ -723,6 +821,7 @@ class DiskScanner:
         header_length = max((sig.offset + len(magic) for sig, magic in patterns), default=0)
 
         idx = 0
+        volume_id = os.stat(folder_path).st_dev if os.name != 'nt' else None
         for dirpath, dirnames, filenames in os.walk(folder_path):
             if self._stop_event.is_set():
                 break
@@ -732,6 +831,10 @@ class DiskScanner:
             for d in dirnames:
                 full = os.path.join(dirpath, d)
                 try:
+                    if volume_id is not None and (
+                        os.path.islink(full) or os.stat(full).st_dev != volume_id
+                    ):
+                        continue
                     os.scandir(full).close()
                     accessible.append(d)
                 except (PermissionError, OSError) as exc:
@@ -1196,6 +1299,8 @@ class DiskScanner:
                 drive.close()
             return
 
+        if not os.path.isfile(drive_path):
+            raise ValueError("A origem deve ser um arquivo de imagem ou um volume compatível.")
         mode_flag = 'rb' if self.read_only else 'rb+'
         with open(drive_path, mode_flag) as drive:
             drive.seek(0, 2)
@@ -1982,6 +2087,7 @@ def get_available_drives() -> List[Dict]:
                 drives.append({
                     'device': partition.device,
                     'mountpoint': partition.mountpoint,
+                    'scan_target': partition.device if os.name == 'nt' else partition.mountpoint,
                     'fstype': partition.fstype,
                     'opts': partition.opts,
                     'total': usage.total,
@@ -1994,6 +2100,7 @@ def get_available_drives() -> List[Dict]:
                 drives.append({
                     'device': partition.device,
                     'mountpoint': partition.mountpoint,
+                    'scan_target': partition.device if os.name == 'nt' else partition.mountpoint,
                     'fstype': partition.fstype,
                     'opts': partition.opts,
                     'total': 0,
@@ -2018,6 +2125,7 @@ def get_available_drives() -> List[Dict]:
                     drives.append({
                         'device': drive_path,
                         'mountpoint': drive_path,
+                        'scan_target': drive_path,
                         'fstype': 'unknown',
                         'opts': '',
                         'total': 0,

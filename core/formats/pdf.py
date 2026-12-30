@@ -12,6 +12,55 @@ from .base import FormatParser, FormatValidation
 
 PDF_HEADER = b"%PDF-"
 PDF_EOF = b"%%EOF"
+PDF_XREF_END = re.compile(rb"(?m)^startxref[ \t]*\r?\n(\d{1,12})[ \t]*\r?\n(?:%%EOF)?[\x00\t\n\f\r ]*\Z")
+PDF_XREF_SECTION = re.compile(rb"(\d{1,7})[ \t]+(\d{1,7})[ \t]*\r?\n")
+PDF_XREF_ENTRY = re.compile(rb"(\d{10}) (\d{5}) ([fn]) ?\r?\n")
+
+
+def classic_index_matches(data: bytes) -> bool:
+    """Check every active entry and the trailer root against plain PDF objects."""
+    marker = PDF_XREF_END.search(data)
+    if not marker:
+        return False
+    cursor = int(marker[1])
+    xref_start = cursor
+    if not 0 < cursor < marker.start() or not data.startswith((b"xref\n", b"xref\r\n"), cursor):
+        return False
+    cursor = data.index(b"\n", cursor) + 1
+    present = {}
+    numbers = set()
+    while subsection := PDF_XREF_SECTION.match(data, cursor):
+        first, count = map(int, subsection.groups())
+        if first + count > 100_001 or not count:
+            return False
+        cursor = subsection.end()
+        for number in range(first, first + count):
+            entry = PDF_XREF_ENTRY.match(data, cursor)
+            if not entry or number in numbers or entry.end() > marker.start():
+                return False
+            numbers.add(number)
+            cursor = entry.end()
+            if entry[3] == b"n":
+                position, generation = int(entry[1]), int(entry[2])
+                header = re.compile(rb"(\d{1,7})[ \t]+(\d{1,5})[ \t]+obj\b")
+                obj = header.match(data, position)
+                if not 0 < position < xref_start or not obj or tuple(map(int, obj.groups())) != (number, generation):
+                    return False
+                present[number] = (generation, obj.end())
+    trailer = data[cursor:marker.start()]
+    if not re.fullmatch(rb"trailer\s*<<.*>>\s*", trailer, re.DOTALL) or re.search(
+        rb"/(?:Encrypt|Prev|XRefStm)\b|#[\da-fA-F]{2}", trailer
+    ):
+        return False
+    root = re.search(rb"/Root\s+(\d{1,7})\s+(\d{1,5})\s+R\b", trailer)
+    size = re.search(rb"/Size\s+(\d{1,7})\b", trailer)
+    if not root or not size or not numbers or int(size[1]) <= max(numbers):
+        return False
+    root_number, root_generation = map(int, root.groups())
+    if root_number not in present or present[root_number][0] != root_generation:
+        return False
+    body = data[present[root_number][1]:xref_start].split(b"endobj", 1)[0]
+    return bool(re.search(rb"/Type\s*/Catalog\b", body))
 
 
 class PDFParser(FormatParser):

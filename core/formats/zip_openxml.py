@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+import zlib
 from typing import Optional
 
 from .base import FormatParser, FormatValidation
@@ -11,15 +12,47 @@ from .base import FormatParser, FormatValidation
 ZIP_LOCAL = b"PK\x03\x04"
 ZIP_EOCD = b"PK\x05\x06"
 ZIP_CENTRAL = b"PK\x01\x02"
+ZIP_DESCRIPTOR = b"PK\x07\x08"
 BLOCK_SIZE = 256 * 1024
 MAX_CENTRAL_SIZE = 16 * 1024 * 1024
 MAX_CARVE_SIZE = 128 * 1024 * 1024
+MAX_REPAIR_BYTES = 64 * 1024 * 1024
 DOCUMENT_MIMES = {
     b"application/vnd.oasis.opendocument.text": "odt",
     b"application/vnd.oasis.opendocument.spreadsheet": "ods",
     b"application/vnd.oasis.opendocument.presentation": "odp",
     b"application/epub+zip": "epub",
 }
+
+
+def read_deflate_descriptor(reader, start, end, max_size):
+    """Measure an unencrypted deflate stream and check its ZIP32 descriptor."""
+    inflater = zlib.decompressobj(-15)
+    cursor = start
+    size = crc = 0
+    while cursor < end:
+        chunk = reader.read_at(cursor, min(64 * 1024, end - cursor))
+        if not chunk:
+            return None
+        cursor += len(chunk)
+        try:
+            output = inflater.decompress(chunk, max_size - size + 1)
+        except zlib.error:
+            return None
+        size += len(output)
+        if size > max_size:
+            return None
+        crc = zlib.crc32(output, crc)
+        if inflater.eof:
+            descriptor_at = cursor - len(inflater.unused_data)
+            packed = descriptor_at - start
+            descriptor = reader.read_at(descriptor_at, min(16, end - descriptor_at))
+            offsets = (4, 0) if descriptor.startswith(ZIP_DESCRIPTOR) else (0,)
+            for index in offsets:
+                if len(descriptor) >= index + 12 and struct.unpack_from("<III", descriptor, index) == (crc, packed, size):
+                    return descriptor_at + index + 12, packed, size, crc
+            return None
+    return None
 
 
 class ZIPOpenXMLParser(FormatParser):
@@ -82,6 +115,50 @@ class ZIPOpenXMLParser(FormatParser):
             "partial", self.name, 0.4, None, True, False,
             issues=["No complete single-volume ZIP directory found"],
         )
+
+    @staticmethod
+    def local_prefix(reader, offset: int, limit: int):
+        """Bound a partial archive by consecutive local headers with explicit sizes."""
+        cursor = 0
+        names = set()
+        first = b""
+        total_unpacked = 0
+        for _ in range(4096):
+            if cursor + 4 > limit:
+                break
+            header = reader.read_at(offset + cursor, min(30, limit - cursor))
+            if not header.startswith(ZIP_LOCAL):
+                break
+            if len(header) != 30:
+                return 0, "zip"
+            flags, method = struct.unpack_from("<HH", header, 6)
+            version, = struct.unpack_from("<H", header, 4)
+            packed, size = struct.unpack_from("<II", header, 18)
+            name_len, extra_len = struct.unpack_from("<HH", header, 26)
+            payload = cursor + 30 + name_len + extra_len
+            if flags & ~0x80E or method not in (0, 8) or not name_len or payload > limit or version > 20:
+                return 0, "zip"
+            end = payload + packed
+            if flags & 8:
+                measured = read_deflate_descriptor(
+                    reader, offset + payload, offset + limit, MAX_REPAIR_BYTES - total_unpacked,
+                ) if method == 8 else None
+                if not measured:
+                    return 0, "zip"
+                absolute_end, _, size, _ = measured
+                end = absolute_end - offset
+            total_unpacked += size
+            if end > limit or total_unpacked > MAX_REPAIR_BYTES:
+                return 0, "zip"
+            name = reader.read_at(offset + cursor + 30, name_len)
+            if len(name) != name_len or name in names or b"\x00" in name:
+                return 0, "zip"
+            if not cursor:
+                first = header
+            names.add(name)
+            cursor = end
+        extension = ZIPOpenXMLParser._classify(reader, offset, first, names) if cursor else "zip"
+        return cursor, extension
 
     @staticmethod
     def _find_end_records(reader, offset: int, limit: int, header: bytes):

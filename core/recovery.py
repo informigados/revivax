@@ -354,7 +354,9 @@ class RecoveryManager:
     
     def carve_selected(self,
                       drive_path: str,
-                      scan_results: List[ScanResult]) -> List[CarveResult]:
+                      scan_results: List[ScanResult],
+                      attempt_repair: bool = False,
+                      export_alternatives: bool = False) -> List[CarveResult]:
         """
         Extrai arquivos selecionados
         
@@ -371,7 +373,9 @@ class RecoveryManager:
             drive_path=drive_path,
             scan_results=scan_results,
             progress_callback=self._progress_wrapper,
-            verify=True
+            verify=True,
+            attempt_repair=attempt_repair,
+            export_alternatives=export_alternatives,
         )
         
         # Gera relatório

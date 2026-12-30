@@ -134,10 +134,14 @@ class ForensicImager:
                     normalized = r"\\." + "\\" + normalized[:2]
                 return DiskScanner._open_windows_drive(normalized)
 
+        if not os.path.isfile(source):
+            raise ValueError("A origem da imagem deve ser um arquivo regular ou um volume compatível.")
         handle = open(source, "rb")
-        handle.seek(0, os.SEEK_END)
-        size = handle.tell()
-        handle.seek(0, os.SEEK_SET)
+        try:
+            size = os.fstat(handle.fileno()).st_size
+        except OSError:
+            handle.close()
+            raise
         return handle, size
 
     @staticmethod

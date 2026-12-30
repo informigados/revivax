@@ -10,12 +10,16 @@ import subprocess as sp
 import tempfile
 import threading
 import time
+from codecs import BOM_UTF8
 from contextlib import ExitStack
+from collections import deque
 from string import ascii_uppercase
 from pathlib import Path, PureWindowsPath
 from datetime import datetime
+from dataclasses import asdict
 from functools import wraps
 from importlib.util import find_spec
+from uuid import uuid4
 from typing import Dict, List, Optional
 
 from flask import Flask, Response, render_template, jsonify, request, send_from_directory
@@ -29,8 +33,11 @@ from core import (
     CarveResult, RecoveryManager, RecoveryStatus, ScanMode,
     SMARTMonitor, get_extension_category, get_smart_monitor, get_recovery_manager, __version__
 )
-from core.io.imaging import DEFAULT_IMAGE_BLOCK_SIZE, ForensicImager
+from core.io.imaging import DEFAULT_IMAGE_BLOCK_SIZE, ForensicImager, ImageControl
+from core.io.devices import destination_is_on_disk, native_disk
 from core.runtime_paths import get_logs_dir
+from core.smartctl_setup import SMARTCTL_BUNDLED
+from core.preview import build_preview
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 logger = logging.getLogger(__name__)
@@ -104,6 +111,7 @@ smart_monitor:    Optional[SMARTMonitor]    = None
 _progress_lock = threading.Lock()
 _operation_lock = threading.Lock()
 _operation_worker: Optional[threading.Thread] = None
+_image_control: Optional[ImageControl] = None
 _PROGRESS_EMPTY = {
     'current':     0,
     'total':       0,
@@ -162,6 +170,7 @@ API_TRANSLATIONS = {
         'scan.started': 'Varredura iniciada.',
         'scan.stopped_by_user': 'Varredura interrompida pelo usuário.',
         'scan.stopped': 'Varredura interrompida.',
+        'scan.stopping': 'Interrompendo a varredura…',
         'scan.paused': 'Varredura pausada.',
         'scan.resumed': 'Varredura retomada.',
         'recover.no_scan_results': 'Nenhum resultado de varredura disponível.',
@@ -217,6 +226,7 @@ API_TRANSLATIONS = {
         'scan.started': 'Scan started.',
         'scan.stopped_by_user': 'Scan stopped by the user.',
         'scan.stopped': 'Scan stopped.',
+        'scan.stopping': 'Stopping the scan…',
         'scan.paused': 'Scan paused.',
         'scan.resumed': 'Scan resumed.',
         'recover.no_scan_results': 'No scan results available.',
@@ -272,6 +282,7 @@ API_TRANSLATIONS = {
         'scan.started': 'Análise iniciada.',
         'scan.stopped_by_user': 'Análise interrompida pelo utilizador.',
         'scan.stopped': 'Análise interrompida.',
+        'scan.stopping': 'A interromper a análise…',
         'scan.paused': 'Análise em pausa.',
         'scan.resumed': 'Análise retomada.',
         'recover.no_scan_results': 'Nenhum resultado de análise disponível.',
@@ -327,6 +338,7 @@ API_TRANSLATIONS = {
         'scan.started': 'Escaneo iniciado.',
         'scan.stopped_by_user': 'Escaneo detenido por el usuario.',
         'scan.stopped': 'Escaneo detenido.',
+        'scan.stopping': 'Deteniendo el escaneo…',
         'scan.paused': 'Escaneo en pausa.',
         'scan.resumed': 'Escaneo reanudado.',
         'recover.no_scan_results': 'No hay resultados de escaneo disponibles.',
@@ -552,6 +564,9 @@ def _normalize_scan_target_input(raw_path: object) -> str:
                 if windows_path[:2].upper() == root[:2]:
                     return root[:2]
             raise ValueError("volume is unavailable")
+    disk = native_disk(candidate)
+    if disk:
+        return disk.path
     resolved = _normalize_local_path(candidate)
     if os.name != 'nt' and not (os.path.isdir(resolved) or os.path.isfile(resolved)):
         raise ValueError("scan target must be a mounted directory or a regular file")
@@ -632,6 +647,9 @@ def _is_restricted_output_dir(path: Path) -> bool:
 
 
 def _destination_is_source(source: str, destination: Path, *, raw_volume: bool = False) -> bool:
+    disk = native_disk(source)
+    if disk:
+        return destination_is_on_disk(disk, destination)
     source_path = Path(source)
     if destination.is_relative_to(source_path):
         if os.name == 'nt' or not source_path.is_dir():
@@ -716,7 +734,7 @@ def image_progress_callback(current: int, total: int, message: str) -> None:
 # ── Rota principal ─────────────────────────────────────────────────────────────
 @app.route('/')
 def index():
-    return render_template('index.html', version=__version__, raw_devices=os.name == 'nt',
+    return render_template('index.html', version=__version__, windows_paths=os.name == 'nt',
                            folder_picker=_folder_picker_available())
 
 
@@ -777,6 +795,18 @@ def refresh_smart():
     return jsonify({'success': True, 'message': _api_t('smart.cache_cleared')})
 
 
+@app.route('/api/smart/status')
+def get_smart_tool_status():
+    path = getattr(smart_monitor, 'smartctl_path', None)
+    if path:
+        engine = 'bundled' if Path(path) == SMARTCTL_BUNDLED else 'system'
+    elif smart_monitor and smart_monitor.is_available():
+        engine = 'windows'
+    else:
+        engine = 'unavailable'
+    return _json_response({'success': True, 'engine': engine}, no_store=True)
+
+
 @app.route('/api/smart/<device>')
 def get_smart_device(device: str):
     """Retorna informações SMART de um dispositivo específico."""
@@ -808,6 +838,7 @@ def get_smart_device(device: str):
 @_serialized_operation()
 def create_forensic_image():
     """Cria uma imagem .img read-only da origem informada."""
+    global _image_control
     try:
         data = request.get_json(force=True, silent=True) or {}
         source = data.get('source') or data.get('drive')
@@ -847,6 +878,8 @@ def create_forensic_image():
         block_size = max(512, min(block_size, 64 * 1024 * 1024))
 
         _reset_image_progress()
+        control = ImageControl()
+        _image_control = control
         manifest_path = ForensicImager.manifest_path_for(image_path)
         with _progress_lock:
             image_progress['status'] = 'imaging'
@@ -863,10 +896,12 @@ def create_forensic_image():
                     image_path,
                     progress_callback=image_progress_callback,
                     resume=bool(data.get('resume', True)),
+                    control=control,
                 )
                 with _progress_lock:
-                    image_progress['status'] = 'completed' if manifest.completed else 'error'
-                    message = 'image.completed' if manifest.completed else 'image.incomplete'
+                    stopped = image_progress['status'] == 'stopping'
+                    image_progress['status'] = 'stopped' if stopped else ('completed' if manifest.completed else 'error')
+                    message = 'scan.stopped' if stopped else ('image.completed' if manifest.completed else 'image.incomplete')
                     image_progress['message'] = _api_t(message, lang=image_lang)
                     image_progress['current'] = manifest.bytes_copied
                     image_progress['total'] = manifest.bytes_total
@@ -900,7 +935,28 @@ def get_image_progress():
     """Retorna progresso da criação de imagem forense."""
     with _progress_lock:
         snapshot = dict(image_progress)
-    return _json_response({'success': True, 'progress': snapshot}, no_store=True)
+    worker = _operation_worker
+    pending = worker is not None and worker.name == 'revivax-imaging' and worker.is_alive()
+    return _json_response({'success': True, 'pending': pending, 'progress': snapshot}, no_store=True)
+
+
+@app.route('/api/image/<any(pause,resume,stop):action>', methods=['POST'])
+@_serialized_operation(require_idle=False)
+def control_forensic_image(action):
+    transitions = {
+        'pause': ({'imaging'}, 'paused'),
+        'resume': ({'paused'}, 'imaging'),
+        'stop': ({'imaging', 'paused'}, 'stopping'),
+    }
+    allowed, new_status = transitions[action]
+    data = request.get_json(silent=True) or {}
+    with _progress_lock:
+        if (_image_control is None or data.get('job_id') != image_progress['job_id']
+                or image_progress['status'] not in allowed or not _operation_active()):
+            return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409, no_store=True)
+        getattr(_image_control, action)()
+        image_progress['status'] = new_status
+    return _json_response({'success': True, 'status': new_status}, no_store=True)
 
 
 # ── API: Varredura ─────────────────────────────────────────────────────────────
@@ -958,6 +1014,7 @@ def start_scan():
                 )
                 n   = len(job.scan_results)
                 with _operation_lock, _progress_lock:
+                    scan_progress['files_found'] = n
                     if recovery_manager.scanner.was_stopped():
                         scan_progress['status'] = 'stopped'
                         scan_progress['message'] = _api_t('scan.stopped_by_user', lang=scan_lang)
@@ -967,7 +1024,6 @@ def start_scan():
                         completed_units = scan_progress['current']
                     scan_progress['status']      = 'completed'
                     scan_progress['message']     = _api_t('scan.completed', lang=scan_lang, count=n)
-                    scan_progress['files_found'] = n
                     scan_progress['current']     = completed_units
                     scan_progress['total']       = completed_units
                 logger.info("Varredura concluída: %d arquivo(s).", n)
@@ -1085,6 +1141,9 @@ def get_scan_results():
                 'confidence_percent': int(r.confidence * 100),
                 'signature_matched': r.signature_matched,
                 'is_fragmented':     r.is_fragmented,
+                'filesystem':        (r.metadata or {}).get('filesystem'),
+                'validation_status': ((r.metadata or {}).get('format_validation') or {}).get('status'),
+                'allocated_evidence': ((r.metadata or {}).get('recoverability') or {}).get('components', {}).get('cluster_bitmap'),
                 'fragment_kind':     (r.metadata or {}).get('fragment_kind'),
                 'heuristic_reconstruction': bool((r.metadata or {}).get('fragment_hypothesis')),
                 'alternative_count': len((r.metadata or {}).get('alternate_fragment_hypotheses') or []),
@@ -1105,10 +1164,28 @@ def get_scan_results():
             'mode':    job.mode.value,
             'source_kind': recovery_manager.get_scan_source_kind(job.drive_path),
             'scan_context': scan_context,
+            'status': job.status.value,
             'created_at': job.created_at.isoformat(),
         }, no_store=True)
     except Exception as exc:
         return _internal_error_response("Erro ao obter resultados de varredura", exc, no_store=True)
+
+
+@app.route('/api/scan/preview', methods=['POST'])
+@_serialized_operation()
+def preview_scan_result():
+    data = request.get_json(silent=True) or {}
+    job = recovery_manager.get_current_job() if recovery_manager else None
+    if not job or data.get('job_id') != job.id:
+        return _json_response({'success': False, 'error': _api_t('recover.stale_selection')}, 409, no_store=True)
+    index = data.get('index')
+    if type(index) is not int or not 0 <= index < len(job.scan_results):
+        return _json_response({'success': False, 'error': _api_t('recover.no_selection')}, 400, no_store=True)
+    try:
+        preview = build_preview(recovery_manager.carver, job.drive_path, job.scan_results[index])
+    except (OSError, ValueError, OverflowError):
+        preview = {'kind': 'metadata', 'reason': 'unreadable'}
+    return _json_response({'success': True, 'preview': preview}, no_store=True)
 
 
 @app.route('/api/scan/stop', methods=['POST'])
@@ -1120,9 +1197,10 @@ def stop_scan():
             if not recovery_manager or scan_progress['status'] not in ('scanning', 'paused'):
                 return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409)
             recovery_manager.scanner.stop()
-            scan_progress['status']  = 'stopped'
-            scan_progress['message'] = _api_t('scan.stopped_by_user')
-        return jsonify({'success': True, 'message': _api_t('scan.stopped')})
+            scan_progress['status']  = 'stopping'
+            scan_progress['message'] = _api_t('scan.stopping')
+            snapshot = {**scan_progress, 'file_counts': dict(scan_progress['file_counts'])}
+        return jsonify({'success': True, 'message': _api_t('scan.stopping'), 'progress': snapshot})
     except Exception as exc:
         return _internal_error_response("Erro ao interromper varredura", exc)
 
@@ -1137,7 +1215,8 @@ def pause_scan():
                 return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409)
             recovery_manager.scanner.pause()
             scan_progress['status'] = 'paused'
-        return jsonify({'success': True, 'message': _api_t('scan.paused')})
+            snapshot = {**scan_progress, 'file_counts': dict(scan_progress['file_counts'])}
+        return jsonify({'success': True, 'message': _api_t('scan.paused'), 'progress': snapshot})
     except Exception as exc:
         return _internal_error_response("Erro ao pausar varredura", exc)
 
@@ -1152,7 +1231,8 @@ def resume_scan():
                 return _json_response({'success': False, 'error': _api_t('scan.inactive')}, 409)
             recovery_manager.scanner.resume()
             scan_progress['status'] = 'scanning'
-        return jsonify({'success': True, 'message': _api_t('scan.resumed')})
+            snapshot = {**scan_progress, 'file_counts': dict(scan_progress['file_counts'])}
+        return jsonify({'success': True, 'message': _api_t('scan.resumed'), 'progress': snapshot})
     except Exception as exc:
         return _internal_error_response("Erro ao retomar varredura", exc)
 
@@ -1294,11 +1374,99 @@ def get_recovery_estimate():
 
 
 # ── API: Logs ──────────────────────────────────────────────────────────────────
+LOG_PAGE_SIZE = 50
+LOG_REPORT_NAME = re.compile(r'(?:job_\d{8}_\d{6}_\d{6}\.json|(?:export|forensic)_\d{8}_\d{6}_[0-9a-f]{12}\.(?:json|csv))')
+LOG_REPORT_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} .*? - (?:core\.recovery|web\.app) - INFO - Relatório salvo: (.+)$')
+
+
+def _managed_log_report(logs_dir: Path, filename: str) -> Path | None:
+    if not LOG_REPORT_NAME.fullmatch(filename):
+        return None
+    candidate = logs_dir / filename
+    return candidate if not candidate.is_symlink() and candidate.is_file() else None
+
+
+def _log_report_reference(logs_dir: Path, line: str) -> dict | None:
+    match = LOG_REPORT_LINE.fullmatch(line)
+    if not match:
+        return None
+    logged = Path(match[1])
+    report = _managed_log_report(logs_dir, logged.name)
+    folder = logs_dir.resolve()
+    if report is None or not logged.is_absolute() or logged != folder / report.name:
+        return None
+    return {'filename': report.name, 'path': str(logged), 'folder': str(folder)}
+
+
+def _log_lines_newest_first(path):
+    with path.open('rb') as stream:
+        position = stream.seek(0, os.SEEK_END)
+        carry = b''
+        while position:
+            size = min(position, 64 * 1024)
+            position -= size
+            stream.seek(position)
+            carry, *lines = (stream.read(size) + carry).split(b'\n')
+            for line in reversed(lines):
+                if line.strip():
+                    yield line
+        carry = carry.removeprefix(BOM_UTF8)
+        if carry.strip():
+            yield carry
+
+
+def _get_log_page(logs_dir, page):
+    first = (page - 1) * LOG_PAGE_SIZE
+    last = first + LOG_PAGE_SIZE
+    visible = []
+    tail = deque(maxlen=LOG_PAGE_SIZE)
+    total = 0
+    for path in sorted(logs_dir.glob('*.log'), reverse=True):
+        if not _safe_child_str_path(logs_dir, path.name):
+            continue
+        try:
+            for line in _log_lines_newest_first(path):
+                entry = (path.name, line)
+                tail.append(entry)
+                if first <= total < last:
+                    visible.append(entry)
+                total += 1
+        except OSError as exc:
+            logger.debug("Falha ao ler log %s: %s", path.name, exc)
+
+    if total and first >= total:
+        page = (total + LOG_PAGE_SIZE - 1) // LOG_PAGE_SIZE
+        visible = list(tail)[-((total - 1) % LOG_PAGE_SIZE + 1):]
+    logs = {}
+    for filename, line in visible:
+        logs.setdefault(filename, []).append(line.decode('utf-8', errors='replace').rstrip('\r'))
+    items = []
+    for name, lines in logs.items():
+        item = {'filename': name, 'lines': lines}
+        reports = {
+            index: report for index, line in enumerate(lines)
+            if (report := _log_report_reference(logs_dir, line)) is not None
+        }
+        if reports:
+            item['reports'] = reports
+        items.append(item)
+    return {
+        'success': True,
+        'logs': items,
+        'page': page if total else 1,
+        'page_size': LOG_PAGE_SIZE,
+        'total': total,
+    }
+
+
 @app.route('/api/logs')
 def get_logs():
-    """Retorna conteúdo dos logs recentes (últimos 5 arquivos, últimos 5 KB cada)."""
+    """Return a page of log lines or the existing recent-log response."""
     try:
         logs_dir = recovery_manager.logs_dir if recovery_manager else get_logs_dir()
+        if 'page' in request.args:
+            page = max(1, request.args.get('page', 1, type=int))
+            return jsonify(_get_log_page(logs_dir, page))
         logs     = []
         if logs_dir.exists():
             for log_file in sorted(logs_dir.glob('*.log'), reverse=True)[:5]:
@@ -1313,6 +1481,29 @@ def get_logs():
         return jsonify({'success': True, 'logs': logs})
     except Exception as exc:
         return _internal_error_response("Erro ao ler logs", exc)
+
+
+@app.route('/api/logs/reveal', methods=['POST'])
+def reveal_log_report():
+    data = request.get_json(silent=True) or {}
+    filename = data.get('filename')
+    if not isinstance(filename, str) or not LOG_REPORT_NAME.fullmatch(filename):
+        return _json_response({'success': False, 'error': _api_t('download.invalid_filename')}, 400)
+    logs_dir = recovery_manager.logs_dir if recovery_manager else get_logs_dir()
+    report = _managed_log_report(logs_dir, filename)
+    if report is None:
+        return _json_response({'success': False, 'error': _api_t('download.not_found')}, 404)
+    try:
+        if os.name == 'nt':
+            command = [str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'explorer.exe'), '/select,', str(report)]
+        elif sys.platform == 'darwin':
+            command = ['/usr/bin/open', '-R', str(report)]
+        else:
+            command = ['xdg-open', str(report.parent)]
+        sp.Popen(command, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        return _json_response({'success': True})
+    except OSError as exc:
+        return _internal_error_response("Erro ao abrir pasta do relatório", exc)
 
 
 @app.route('/api/logs/delete', methods=['POST'])
@@ -1370,17 +1561,52 @@ def export_results():
     """Exporta resultados da varredura em JSON ou CSV."""
     try:
         data        = request.get_json(force=True, silent=True) or {}
-        fmt         = data.get('format', 'json').lower()
+        fmt         = str(data.get('format', 'json')).lower()
         job         = recovery_manager.get_current_job() if recovery_manager else None
 
         if not job:
             return jsonify({'success': False, 'error': _api_t('export.no_scan')}), 400
+        if data.get('job_id', job.id) != job.id:
+            return _json_response({'success': False, 'error': _api_t('recover.stale_selection')}, 409)
 
         export_dir = recovery_manager.logs_dir if recovery_manager else get_logs_dir()
         export_dir.mkdir(exist_ok=True)
-        ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+        ts = datetime.now().strftime('%Y%m%d_%H%M%S') + '_' + uuid4().hex[:12]
 
-        if fmt == 'json':
+        if fmt == 'forensic':
+            filename = f'forensic_{ts}.json'
+            filepath = export_dir / filename
+            evidence_keys = (
+                'discovery_method', 'filesystem', 'filename', 'original_path', 'deleted',
+                'partition_number', 'partition_offset', 'partition_scheme', 'extents', 'source_extents',
+                'inode', 'deleted_timestamp',
+                'recoverability', 'format_validation', 'fragment_hypothesis', 'alternate_fragment_hypotheses',
+                'ntfs_cluster_usage', 'exfat_cluster_usage', 'entry_checksum_valid',
+            )
+            payload = {
+                'schema_version': 1,
+                'revivax_version': __version__,
+                'job_id': job.id,
+                'created_at': job.created_at.isoformat(),
+                'source': job.drive_path,
+                'mode': job.mode.value,
+                'status': job.status.value,
+                'scan_context': (job.stats or {}).get('scan_context'),
+                'scan_results': [
+                    {
+                        'index': index, 'offset': row.offset, 'size': row.size,
+                        'extension': row.extension, 'file_type': row.file_type,
+                        'confidence': row.confidence, 'signature': row.signature_matched,
+                        'evidence': {key: value for key, value in (row.metadata or {}).items() if key in evidence_keys},
+                    }
+                    for index, row in enumerate(job.scan_results)
+                ],
+                'recovery_results': [asdict(result) for result in job.carve_results],
+            }
+            with filepath.open('x', encoding='utf-8') as report:
+                json.dump(payload, report, indent=2, ensure_ascii=False)
+
+        elif fmt == 'json':
             filename = f'export_{ts}.json'
             filepath = export_dir / filename
             payload  = {
@@ -1410,6 +1636,7 @@ def export_results():
         else:
             return jsonify({'success': False, 'error': _api_t('export.unsupported_format', format=fmt)}), 400
 
+        logger.info("Relatório salvo: %s", filepath)
         return jsonify({'success': True, 'filename': filename, 'download_url': f'/api/download/{filename}'})
 
     except Exception as exc:

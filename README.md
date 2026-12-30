@@ -20,7 +20,7 @@
 
 ## 🧭 Overview
 
-**RevivaX** provides read-only inspection of folders and raw disk images on Windows, Linux, and macOS. It combines a local dashboard with a Python engine for signature scans, file recovery, and SMART monitoring. Windows also provides direct raw disk access through its desktop installation.
+**RevivaX** provides read-only inspection of folders, physical disks, and disk images on Windows, Linux, and macOS. It combines a local dashboard with a Python engine for signature scans, file recovery, and SMART monitoring.
 
 The current implementation is designed for **local execution only**. The web interface binds to `127.0.0.1`, the scanner avoids writes to scanned devices, and recovery output is written only to explicitly selected destinations.
 
@@ -32,11 +32,13 @@ The interface opens in **Portuguese (Brazil)** by default, with translations in 
 
 - 🔎 **Quick Scan and Deep Scan** for signature-based discovery and structural format validation.
 - 🧩 **Declarative signature catalog** in `core/signatures/builtin.json` with offsets, optional footers, size bounds, and format-specific validation.
-- 💽 **Raw device access on Windows** for low-level disk inspection when running with administrator privileges.
+- 💽 **Read-only physical disk access** on Windows, Linux, and macOS with the appropriate OS permissions.
 - 📁 **Folder and disk image input** for scanning accessible files or an existing raw image.
 - 🗂️ **Filesystem metadata** from NTFS for supported Windows folders, and from NTFS, FAT32, and exFAT for supported volumes and volume images.
 - 🧾 **Raw imaging** with resumable checkpoints and a manifest containing the SHA-256 digest and unreadable-block details.
-- 🧠 **SMART health monitoring** with `smartctl` integration and PowerShell fallback.
+- 🧠 **SMART health monitoring** with bundled `smartctl` and a basic PowerShell fallback on Windows.
+- ❔ **In-app Help** in all four interface languages, with explanations of scan options, confidence, repairs, SMART, and logs.
+- 👁 **File previews** for common raster images, text, and ZIP directory entries. Preview runs before recovery and is available for partial results after stopping a scan. Other formats show result details.
 - ♻️ **Selective recovery** of discovered files to a separate output directory.
 - 📊 **Local dashboard** with scan progress, results, logs, and system status.
 - 🌐 **Multilingual interface** with Portuguese (Brazil) as default plus English, Portuguese (Portugal), and Spanish.
@@ -108,11 +110,11 @@ python main.py
 
 - Python 3.10 or newer when running from source on Windows, Linux, or macOS
 - Windows 10 or Windows 11 (64-bit) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the Windows installer and desktop window
-- Administrator privileges for direct raw disk access on Windows
+- OS permissions to read a physical disk. On Linux and macOS, attached disks appear in the drive list alongside mounted folders.
 
 Optional:
 
-- `smartmontools` on your system path for SMART monitoring. Windows also supports a local `tools/smartctl.exe` and a PowerShell fallback.
+- Official packages include `smartctl`, its drive database, licence, and corresponding source. Running RevivaX from source can use smartmontools installed through a system package manager. The SMART screen shows which engine is available.
 - Inno Setup 6, only if you want to generate the Windows installer
 
 ## ▶️ Quick Start
@@ -121,7 +123,7 @@ Download `RevivaX-Setup.exe` from the [latest GitHub release](https://github.com
 
 Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and choose a **Recovery destination** before extracting them.
 
-Use a different physical drive for disk images and recovered files when working from a physical source. Recovery depends on how much data remains readable. Overwrites, SSD TRIM, encryption, and fragmentation can reduce the chance of success. Filesystem metadata parsing for NTFS, FAT32, and exFAT requires the image to start at the volume boot sector.
+Use a separate physical drive for disk images and recovered files. **Image first** is selected by default for physical disks. The imaging controls pause, resume, or stop the copy and preserve a checkpoint. Deep scans can inspect NTFS, FAT32, and exFAT volume images or locate these filesystems within GPT and MBR disk images. Use **Export report** to save a JSON record of scan and recovery evidence.
 
 ### Recovery coverage
 
@@ -130,15 +132,19 @@ In **Recovery → Browse the format catalog**, search by extension or format nam
 | Detection method | How recovery works | Examples |
 | --- | --- | --- |
 | By signature | Identifies a binary signature or a known container subtype in the data. The quality of carving depends on the structural checks available for that format. | PDF, PNG, JPEG, WAV, ZIP, DOCX, TAR, ISO, CAB, OLE2 |
-| By metadata | Uses a known name from an accessible folder or a readable filesystem record. Deep metadata recovery supports NTFS, FAT32, and exFAT. | Python, TypeScript, shell scripts, CSV, JSON, SVG, DWG, DMG, EXE, DLL, MSI |
+| Header identification | Identifies a file by an exact PRONOM header when its boundary is known, such as in an accessible folder. | ArcExplorer projects, design files, scientific formats, and legacy archives |
+| By metadata | Uses a known name from an accessible folder or a readable filesystem record. Deep metadata recovery supports NTFS, FAT32, exFAT, and extent-based ext4 layouts. | Python, TypeScript, shell scripts, CSV, JSON, SVG, DWG, DMG, EXE, DLL, MSI |
+
+The catalog contains 654 extension entries and 532 distinct patterns across signature carving and header identification. The header supplement uses fixed rules from PRONOM v125 by The National Archives (UK), under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). [PRONOM signature files](https://pronom.nationalarchives.gov.uk/signature-list)
 
 Conventional development names such as `Dockerfile`, `Makefile`, `.gitignore`, and `.env` are preserved in unique recovery subfolders. A macOS `.app` bundle is a directory. Files within the bundle can be recovered individually when readable.
 
 - Deep scans can rebuild resident files and fragmented files from readable NTFS records. With **All types** selected, supported filesystem metadata can also yield files without a binary signature, including text and JSON.
+- Extent-based ext4 recovery can use surviving directory entries and inode mappings. A deleted file is selected by metadata only if its inode and all its initialized data blocks still appear free. Sparse regions are returned as zeros.
 - Raw carving validates container boundaries for WAV, AVI, WebP, USTAR, and ISO 9660. MP4 and MOV detection uses the start of the `ftyp` box.
 - ZIP carving checks the central directory, the end record, and the archive comment, then detects common ZIP-based formats by their entries. It supports ordinary single-volume ZIP archives up to 128 MiB in raw scans. ZIP64 and split ZIP archives fall outside that validation.
 - OLE2 carving uses root storage streams to identify DOC, XLS, PPT, and Outlook MSG. Other or ambiguous compound files are labelled `.ole`. The raw OLE2 scan window is up to 128 MiB.
-- In **Deep Scan**, choose **All types** and enable **Look for fragments in free space** on an NTFS or FAT32 volume image. RevivaX reads clusters marked free and skips clusters covered by existing metadata results. The inspection stops at 256 MiB of free data read, the first 8 GiB of the data area, or 4,096 fragments, whichever comes first. Fragments are exported byte-for-byte as `.bin`. A text-like label describes the sampled bytes and does not establish a file boundary.
+- In **Deep Scan**, choose **All types** and enable **Look for fragments in free space** on an NTFS, FAT32, or exFAT image. RevivaX reads clusters marked free and skips clusters covered by existing metadata results. The limits are 256 MiB of free data, the first 8 GiB of the data area, or 4,096 fragments per inspected volume. Unclassified fragments are exported byte-for-byte as `.bin`.
 
 ### Recommended: Windows launcher
 
@@ -167,7 +173,7 @@ If port `5000` is already in use, RevivaX automatically selects the next availab
 
 ### Linux and macOS
 
-Download the `.tar.gz` archive for your operating system and CPU from the [latest GitHub release](https://github.com/informigados/revivax/releases/latest). Choose `x64` for Intel or AMD 64-bit systems and `arm64` for Apple Silicon or ARM64 Linux. Extract the archive and run `./RevivaX/RevivaX` from the extraction directory. Linux archives are built on Ubuntu 22.04. The macOS archives are ad hoc signed and are not notarized. Use `SHA256SUMS.txt` on the release page to verify a download.
+Download the `.tar.gz` archive for your operating system and CPU from the [latest GitHub release](https://github.com/informigados/revivax/releases/latest). Choose `x64` for Intel or AMD 64-bit systems and `arm64` for Apple Silicon or ARM64 Linux. Extract the archive and open `RevivaX.app` when included, or run `./RevivaX/RevivaX` from the extraction directory. Linux archives are built on Ubuntu 22.04. The macOS archives are ad hoc signed and are not notarized. Verify a download using the release's `SHA256SUMS.txt`.
 
 To run from source:
 
@@ -178,11 +184,13 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-RevivaX opens in your default browser. Select a mounted volume from the drive list or enter an absolute path to a folder or disk image. Mounted volumes and folders expose accessible files. Use a raw disk image for signature scans and recovery of deleted files from supported volume images. The folder picker is available with Tk and a graphical session. Path fields also accept manual input.
+On macOS, RevivaX can use a native Cocoa window. On Linux, a source installation can use a [supported GTK or Qt desktop backend](https://github.com/r0x0r/pywebview/blob/master/docs/guide/installation.md). A Linux package can open a standalone window through an installed Chromium-compatible browser. The same dashboard also works in the default browser.
+
+Select a physical disk from the drive list for direct read-only access. A mounted volume selected by its mount path exposes accessible files. Signature carving works on readable raw sources. The folder picker uses Tk when available, and path fields accept manual input.
 
 The Linux data directory is `${XDG_DATA_HOME:-$HOME/.local/share}/revivax`. On macOS it is `~/Library/Application Support/RevivaX`. Set `REVIVAX_HOME` to choose a different directory for runtime data.
 
-To package the browser-based application on the current platform, install `requirements-dev.txt` and run `python -m PyInstaller --noconfirm RevivaX.spec`. Start the resulting executable from `dist/RevivaX/`.
+To build the app on the current platform, install `requirements-dev.txt`, run `python scripts/prepare_smartctl.py`, then run `python -m PyInstaller --noconfirm RevivaX.spec`. Preparing smartctl uses 7-Zip on Windows and a C++ compiler plus make on Linux and macOS. Open `dist/RevivaX.app` on macOS or run the executable from `dist/RevivaX/` on Linux.
 
 ## 🧪 Validation
 

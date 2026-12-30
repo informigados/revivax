@@ -426,7 +426,8 @@ class RecoveryManager:
                 'name': item.name,
                 'mime_type': item.mime_type,
                 'category': item.category,
-                'detection': 'signature' if item.signatures or item.container or item.alias_for else 'metadata',
+                'detection': 'signature' if item.signatures or item.container or item.alias_for
+                else ('identification' if item.identify_header else 'metadata'),
                 'basenames': item.basenames,
                 'text': item.text,
             }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0.0
+
+- Added read-only physical-disk scanning and imaging on Linux and macOS, with checks that recovery destinations use separate physical disks.
+- Added deep scans of GPT and MBR disk images, including MBR logical partitions and filesystem-relative recovery offsets.
+- Made image-first scanning the default for physical disks. Imaging can pause, resume, or stop at a verified checkpoint.
+- Expanded the catalog to 532 distinct patterns across raw signature carving and PRONOM header identification.
+- Added exFAT nested-directory recovery, allocation-aware fragment searches, and zero filling for uninitialized file data.
+- Added FAT32 mirror fallback with conservative allocation checks when FAT copies disagree, and zero filling for uninitialized NTFS file regions.
+- Added PNG reconstruction across two gaps, including an independently validated ZIP in a gap, and exportable JSON scan and recovery evidence.
+- Added macOS application bundles and native disk smoke tests for Linux and macOS release builds.
+- Bundled smartctl 7.5, its drive database, licence, and corresponding source in release packages on all three platforms. SMART detects a packaged or system copy without downloading an installer at startup.
+- Added multilingual Help, contextual links, and expandable confidence explanations in recovery results.
+- Added pagination across local log files and adjustable page sizes for recovery results. Linked SMART and Help to the smartmontools project.
+- Synchronized pause indicators, preserved recoverable results after stopping a scan, and added report location and copy actions to log entries.
+- Added read-only previews for images, text, and ZIP contents, available after completed or stopped scans. Preview can browse the filtered results and recover one file or add it to the selection.
+- Added initial ext4 recovery from surviving directory records and extent-based inodes, including files with sparse regions.
+- Added restoration of a missing PDF end marker when a supported cross-reference stream and its object offsets validate.
+
 ## 1.5.0
 
 Download the Windows installer or the Linux and macOS archives from the [GitHub release](https://github.com/informigados/revivax/releases/tag/v1.5.0). Linux and macOS packages are available for x64 and ARM64. Extract the archive and run `./RevivaX/RevivaX` to open the local dashboard in your browser. The macOS archives are ad hoc signed and are not notarized. Published assets are listed in `SHA256SUMS.txt`.

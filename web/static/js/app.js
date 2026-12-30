@@ -41,9 +41,9 @@ function applyTranslations() {
 
   document.getElementById('catalog-search').placeholder = t('catalog.search');
   const folderInput = document.getElementById('scan-folder-path');
-  if (folderInput) folderInput.placeholder = t(supportsRawDevices ? 'recovery.folderPlaceholder' : 'recovery.pathPlaceholder');
+  if (folderInput) folderInput.placeholder = t(usesWindowsPaths ? 'recovery.folderPlaceholder' : 'recovery.pathPlaceholder');
   const recoveryOutput = document.getElementById('recovery-output-dir');
-  if (recoveryOutput) recoveryOutput.placeholder = t(supportsRawDevices ? 'image.outputPlaceholder' : 'recovery.destinationPlaceholder');
+  if (recoveryOutput) recoveryOutput.placeholder = t(usesWindowsPaths ? 'image.outputPlaceholder' : 'recovery.destinationPlaceholder');
 
   const browseBtn = folderInput?.parentElement?.querySelector('button');
   if (browseBtn) {
@@ -52,7 +52,7 @@ function applyTranslations() {
   }
 
   const imageDirInput = document.getElementById('forensic-image-dir');
-  if (imageDirInput) imageDirInput.placeholder = t('image.outputPlaceholder');
+  if (imageDirInput) imageDirInput.placeholder = t(usesWindowsPaths ? 'image.outputPlaceholder' : 'recovery.destinationPlaceholder');
   const imageBrowseBtn = document.getElementById('browse-image-folder-btn');
   if (imageBrowseBtn) {
     imageBrowseBtn.title = t('image.selectFolder');
@@ -69,16 +69,13 @@ function applyTranslations() {
     selectAllInput.setAttribute('aria-label', t('recovery.selectPage'));
   }
 
-  const paginationInfo = document.getElementById('pagination-info');
-  if (paginationInfo && state.scanResults.length === 0) {
-    paginationInfo.textContent = t('pagination.empty');
-  }
-
   const pageButton = document.getElementById('btn-select-page');
   if (pageButton) pageButton.textContent = t('recovery.selectPage');
   const allButton = document.getElementById('btn-select-all-results');
   if (allButton) allButton.textContent = t('recovery.selectAll');
   renderFolderScanLegend();
+  if (lastScanProgress) updateScanUI(lastScanProgress);
+  if (isScanning) renderScanControlStatus(scanControlStatus);
 }
 
 function updateLanguageUI() {
@@ -218,6 +215,8 @@ const state = {
 };
 // UI State globais
 let isScanning = false;
+let activeImageJob = null;
+let pendingImage = null;
 let scanEventSource = null; // SSE (Server Sent Events)
 let recoveryResultsPollTimer = null;
 let activeScanViewToken = 0;
@@ -246,6 +245,7 @@ function setupEventListeners() {
     setPageSelection(e.target.checked);
   });
   document.getElementById('scan-drive')?.addEventListener('change', e => {
+    toggleForensicImageOptions();
     e.target.value ? loadRecoveryEstimate(e.target.value)
                    : document.getElementById('estimate-container')?.classList.add('hidden');
   });
@@ -270,11 +270,11 @@ function getEstimateDescription(estimate) {
   return t('estimate.desc.unknown');
 }
 
-const supportsRawDevices = document.documentElement.dataset.rawDevices === 'true';
+const usesWindowsPaths = document.documentElement.dataset.windowsPaths === 'true';
 
 function normalizePathForMatch(path) {
   const value = String(path || '');
-  if (supportsRawDevices) return value.replace(/\//g, '\\').replace(/\\+$/, '').toUpperCase();
+  if (usesWindowsPaths) return value.replace(/\//g, '\\').replace(/\\+$/, '').toUpperCase();
   return value.replace(/\/+$/, '') || (value.startsWith('/') ? '/' : '');
 }
 
@@ -285,7 +285,7 @@ function findDriveForPath(path) {
   state.drives.forEach(drive => {
     const mountpoint = normalizePathForMatch(drive.mountpoint || drive.device);
     if (!mountpoint) return;
-    const prefix = supportsRawDevices ? mountpoint + '\\' : (mountpoint === '/' ? '/' : mountpoint + '/');
+    const prefix = usesWindowsPaths ? mountpoint + '\\' : (mountpoint === '/' ? '/' : mountpoint + '/');
     if (normalizedPath === mountpoint || normalizedPath.startsWith(prefix)) {
       const bestLen = bestMatch ? normalizePathForMatch(bestMatch.mountpoint || bestMatch.device).length : -1;
       if (mountpoint.length > bestLen) {
@@ -301,7 +301,7 @@ function getFolderScanPreviewContext() {
   const requestedMode = document.getElementById('scan-mode')?.value || 'quick';
   const drive = folderPath ? findDriveForPath(folderPath) : null;
   const filesystem = String(drive?.fstype || '').toUpperCase();
-  const supportsDeepFolderScan = supportsRawDevices && filesystem === 'NTFS';
+  const supportsDeepFolderScan = usesWindowsPaths && filesystem === 'NTFS';
   return {
     source_kind: 'folder',
     filesystem,
@@ -341,7 +341,7 @@ function getFolderLegendContent(context) {
     return {
       tone: 'warning',
       title: t('recovery.folderLegendFallbackTitle'),
-      body: `${filesystemHint} ${t(supportsRawDevices ? 'recovery.folderLegendDeepUnsupported' : 'recovery.mountedVolumeLimit')}`,
+      body: `${filesystemHint} ${t(usesWindowsPaths ? 'recovery.folderLegendDeepUnsupported' : 'recovery.mountedVolumeLimit')}`,
     };
   }
 
@@ -398,7 +398,8 @@ function getLocalizedProgressMessage(progress) {
   if (!progress) return t('scan.inProgress');
   if (progress.status === 'paused') return t('scan.paused');
   if (progress.status === 'completed') return t('scan.completedToast', { count: progress.files_found || 0 });
-  if (progress.status === 'stopped') return t('scan.stopped');
+  if (progress.status === 'stopping') return t('scan.stopping');
+  if (progress.status === 'stopped') return t('scan.partialResults', { count: progress.files_found || 0 });
   if (progress.status === 'error') return t('scan.failed');
   if (progress.status === 'scanning') return t('scan.scanningSummary', { count: progress.files_found || 0 });
   return t('scan.inProgress');
@@ -415,10 +416,11 @@ function sanitizeImageNamePart(value) {
 }
 
 function buildForensicImagePath(source, outputDir) {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '_');
+  const stamp = new Date().toISOString().replace(/[-:.]/g, '').replace('T', '_');
   const sourceName = sanitizeImageNamePart(source);
-  const separator = outputDir.includes('/') && !outputDir.includes('\\') ? '/' : '\\';
-  return `${outputDir.replace(/[\\/]+$/, '')}${separator}revivax_${sourceName}_${stamp}.img`;
+  const separator = usesWindowsPaths ? '\\' : '/';
+  const root = usesWindowsPaths ? outputDir.replace(/[\\/]+$/, '') : outputDir.replace(/\/+$/, '');
+  return `${root}${separator}revivax_${sourceName}_${stamp}.img`;
 }
 
 function showSection(sectionName) {
@@ -437,6 +439,15 @@ function showSection(sectionName) {
   if (sectionName === 'smart') loadSmartData();
   else if (sectionName === 'logs') loadLogs();
   else if (sectionName === 'dashboard') loadDashboardStats();
+}
+
+function openHelp(topic) {
+  showSection('help');
+  const details = document.getElementById(`help-${topic}`);
+  if (!details) return;
+  details.open = true;
+  details.querySelector('summary')?.focus();
+  details.scrollIntoView({ block: 'nearest' });
 }
 
 async function apiGet(endpoint) {
@@ -536,15 +547,19 @@ function updateDriveSelect() {
   state.drives.forEach(drive => {
     const opt = document.createElement('option');
     opt.value = drive.scan_target || drive.device || drive.mountpoint;
+    opt.dataset.rawDevice = String(Boolean(drive.raw_device));
     const totalGB = drive.total ? (drive.total / 1024 / 1024 / 1024).toFixed(1) : '?';
     const freeGB  = drive.free  ? (drive.free  / 1024 / 1024 / 1024).toFixed(1) : '?';
     const mp = drive.mountpoint ? drive.mountpoint.replace(/\\$/, '') : null;
-    const label = mp ? `${mp} — ${freeGB} GB / ${totalGB} GB`
+    const label = drive.raw_device && !mp
+      ? `${drive.device} — ${drive.label || t('recovery.drive')} · ${totalGB} GB`
+      : mp ? `${mp} — ${freeGB} GB / ${totalGB} GB`
                      : `${drive.device} — ${freeGB} GB / ${totalGB} GB`;
     opt.textContent = drive.is_system ? `⚙️ ${label} [${t('smart.systemDrive')}]` : label;
     opt.selected = opt.value === previousValue;
     select.appendChild(opt);
   });
+  toggleForensicImageOptions();
 }
 
 async function loadFileTypes() {
@@ -599,7 +614,7 @@ function renderFileCatalog() {
     if (!items.length) continue;
     const chips = items.map(item => {
       const label = item.basenames?.length ? item.name : `.${item.extension}`;
-      const method = item.detection === 'signature' ? 'signature' : 'metadata';
+      const method = ['signature', 'identification'].includes(item.detection) ? item.detection : 'metadata';
       return `<li class="catalog-item" title="${escapeHtml(item.name).replaceAll('"', '&quot;')}">
         <code>${escapeHtml(label)}</code>
         <span class="catalog-method" data-method="${method}">${t(`catalog.${method}`)}</span>
@@ -690,6 +705,7 @@ function clearLocalScanState({ preserveControls = true } = {}) {
   state.currentJob = null;
   state.currentScanMeta = null;
   state.scanResults = [];
+  lastScanProgress = null;
   state.selectedFiles.clear();
   currentSelectionFilter = 'all';
   currentSelectionSort = 'confidence_desc';
@@ -723,7 +739,7 @@ function clearLocalScanState({ preserveControls = true } = {}) {
     resultsMeta.classList.add('hidden');
   }
 
-  renderPaginationControls(0, 0);
+  renderPager('results-pager', 1, 0, itemsPerPage, goToPage);
   updateRecoverButton();
   hideScanBanner();
   renderFolderScanLegend();
@@ -737,12 +753,14 @@ function restoreScanActionButtons() {
   const pauseBtn = document.getElementById('pause-btn');
   const stopBtn = document.getElementById('stop-btn');
   if (pauseBtn) {
+    pauseBtn.disabled = false;
     pauseBtn.dataset.paused = 'false';
     pauseBtn.onclick = pauseScan;
     pauseBtn.innerHTML = `<i class="fas fa-pause mr-1"></i>${t('recovery.pause')}`;
     pauseBtn.className = 'px-4 py-2 bg-warning/20 hover:bg-warning/30 text-warning rounded-lg text-sm font-medium transition';
   }
   if (stopBtn) {
+    stopBtn.disabled = false;
     stopBtn.onclick = stopScan;
     stopBtn.innerHTML = `<i class="fas fa-stop mr-1"></i>${t('recovery.stop')}`;
     stopBtn.className = 'px-4 py-2 bg-danger/20 hover:bg-danger/30 text-danger rounded-lg text-sm font-medium transition';
@@ -772,7 +790,13 @@ async function prepareNewScan() {
 }
 
 function isForensicImageFirstEnabled() {
-  return Boolean(document.getElementById('forensic-image-first')?.checked);
+  const choice = document.getElementById('forensic-image-first');
+  return Boolean(choice?.checked && isPhysicalDriveSelected());
+}
+
+function isPhysicalDriveSelected() {
+  const option = document.getElementById('scan-drive')?.selectedOptions[0];
+  return option?.dataset.rawDevice === 'true';
 }
 
 function toggleForensicImageOptions() {
@@ -780,12 +804,11 @@ function toggleForensicImageOptions() {
   const panel = document.getElementById('forensic-image-panel');
   const options = document.getElementById('forensic-image-options');
   const checkbox = document.getElementById('forensic-image-first');
-  const enabled = supportsRawDevices && scanSource === 'drive';
+  const enabled = scanSource === 'drive' && isPhysicalDriveSelected();
 
   if (!panel || !options || !checkbox) return;
   panel.classList.toggle('hidden', !enabled);
   checkbox.disabled = !enabled;
-  if (!enabled) checkbox.checked = false;
   options.classList.toggle('hidden', !enabled || !checkbox.checked);
 }
 
@@ -812,6 +835,7 @@ async function browseImageFolderNative() {
 }
 
 function updateImageProgressUI(progress) {
+  renderScanControlStatus(progress.status);
   const progressBar = document.getElementById('progress-bar');
   const progressMsg = document.getElementById('progress-message');
   const progressPct = document.getElementById('progress-percent');
@@ -823,7 +847,7 @@ function updateImageProgressUI(progress) {
   progressBar?.parentElement.setAttribute('aria-valuenow', String(pct));
   if (progressPct) progressPct.textContent = `${pct}%`;
   if (progressMsg) {
-    progressMsg.textContent = total > 0
+    progressMsg.textContent = progress.status === 'paused' ? t('scan.paused') : progress.status === 'stopping' ? t('scan.stopping') : total > 0
       ? t('image.progressWithBytes', { current: formatBytes(current), total: formatBytes(total) })
       : t('image.creating');
   }
@@ -839,8 +863,8 @@ async function waitForForensicImage(jobId) {
       continue;
     }
     updateImageProgressUI(progress);
-    if (progress.status === 'completed') return progress;
-    if (progress.status === 'error') throw new Error(t('image.createError'));
+    if (!res.pending && (progress.status === 'completed' || progress.status === 'stopped')) return progress;
+    if (progress.status === 'error') throw new Error(progress.message || t('image.createError'));
     await new Promise(resolve => setTimeout(resolve, 500));
   }
 }
@@ -849,7 +873,8 @@ async function createForensicImageForScan(source) {
   const outputDir = document.getElementById('forensic-image-dir')?.value?.trim();
   if (!outputDir) throw new Error(t('image.outputRequired'));
 
-  const imagePath = buildForensicImagePath(source, outputDir);
+  const resumable = pendingImage?.source === source && pendingImage.outputDir === outputDir;
+  const imagePath = resumable ? pendingImage.path : buildForensicImagePath(source, outputDir);
   const startResponse = await apiPost('/image/create', {
     source,
     image_path: imagePath,
@@ -857,7 +882,18 @@ async function createForensicImageForScan(source) {
   if (!startResponse.success) throw new Error(startResponse.error || t('image.createError'));
 
   showToast(t('image.started'), 'info');
-  const progress = await waitForForensicImage(startResponse.job_id);
+  activeImageJob = startResponse.job_id;
+  let progress;
+  try {
+    progress = await waitForForensicImage(activeImageJob);
+  } finally {
+    activeImageJob = null;
+  }
+  if (progress.status === 'stopped') {
+    pendingImage = progress.sha256 ? null : { source, outputDir, path: imagePath };
+    return null;
+  }
+  pendingImage = null;
   const badBlocks = progress.bad_blocks || 0;
   showToast(badBlocks ? t('image.badBlocks', { count: badBlocks }) : t('image.completed'), badBlocks ? 'warning' : 'success');
   return {
@@ -894,6 +930,7 @@ async function startScan() {
 
     document.getElementById('scan-progress')?.classList.remove('hidden');
     if (imageFirst) {
+      renderScanControlStatus('imaging');
       const progressMsg = document.getElementById('progress-message');
       const progressPct = document.getElementById('progress-percent');
       const progressBar = document.getElementById('progress-bar');
@@ -901,6 +938,13 @@ async function startScan() {
       if (progressPct) progressPct.textContent = '0%';
       if (progressBar) progressBar.style.width = '0%';
       const imageResult = await createForensicImageForScan(originalTarget);
+      if (!imageResult) {
+        isScanning = false;
+        clearLocalScanState();
+        enableScanControls();
+        showToast(t('image.stopped'), 'info');
+        return;
+      }
       target = imageResult.imagePath;
       const progressMsgAfterImage = document.getElementById('progress-message');
       const progressPctAfterImage = document.getElementById('progress-percent');
@@ -953,12 +997,13 @@ function pollScanProgress(jobId = state.currentJob, viewToken = activeScanViewTo
 
   // Usando Server-Sent Events (SSE) ao invés de Polling (Resolvendo o bottleneck de requisições - ARCH-01)
   const streamSuffix = jobId ? `?job_id=${encodeURIComponent(jobId)}` : '';
-  scanEventSource = new EventSource(`/api/scan/progress/stream${streamSuffix}`);
+  const source = new EventSource(`/api/scan/progress/stream${streamSuffix}`);
+  scanEventSource = source;
 
   scanEventSource.onmessage = function(event) {
     try {
       const res = JSON.parse(event.data);
-      if (res.success) {
+      if (res.success && scanEventSource === source) {
         if (viewToken !== activeScanViewToken) {
           return;
         }
@@ -968,10 +1013,14 @@ function pollScanProgress(jobId = state.currentJob, viewToken = activeScanViewTo
         updateScanUI(res.progress);
         updateDashboardScanBanner(res.progress);
         
-        if (res.progress.status === 'completed') {
+        if (res.progress.status === 'paused') {
+          source.close();
+          scanEventSource = null;
+        } else if (['completed', 'stopped'].includes(res.progress.status)) {
           if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
           isScanning = false;
-          showToast(t('scan.completedToast', { count: res.progress.files_found || 0 }), 'success');
+          const stopped = res.progress.status === 'stopped';
+          showToast(getLocalizedProgressMessage(res.progress), stopped ? 'info' : 'success');
           loadScanResults(jobId, viewToken);
           enableScanControls();
           hideScanBanner();
@@ -995,11 +1044,6 @@ function pollScanProgress(jobId = state.currentJob, viewToken = activeScanViewTo
           showToast(t('scan.failed'), 'error');
           enableScanControls();
           hideScanBanner();
-        } else if (res.progress.status === 'stopped') {
-          if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
-          isScanning = false;
-          enableScanControls();
-          hideScanBanner();
         }
       }
     } catch (err) {
@@ -1009,7 +1053,7 @@ function pollScanProgress(jobId = state.currentJob, viewToken = activeScanViewTo
 
   scanEventSource.onerror = function(err) {
     console.warn('Conexão SSE de progresso encerrada ou interrompida', err);
-    if (scanEventSource && scanEventSource.readyState === EventSource.CLOSED) {
+    if (scanEventSource === source && source.readyState === EventSource.CLOSED) {
       scanEventSource.close();
       scanEventSource = null;
     }
@@ -1020,10 +1064,11 @@ function updateDashboardScanBanner(progress) {
   const banner = document.getElementById('dashboard-scan-banner');
   const navBadges = document.querySelectorAll('[data-scan-indicator]');
   if (!banner) return;
-  const active = progress.status === 'scanning' || progress.status === 'paused';
+  const active = ['scanning', 'paused', 'stopping'].includes(progress.status);
   if (active) {
     banner.classList.remove('hidden');
     const isPaused = progress.status === 'paused';
+    const labelKey = progress.status === 'stopping' ? 'scan.stopping' : isPaused ? 'nav.paused' : 'nav.scanning';
 
     navBadges.forEach(navBadge => {
       const label = navBadge.querySelector('[data-scan-indicator-label]');
@@ -1033,14 +1078,12 @@ function updateDashboardScanBanner(progress) {
       if (isPaused) {
         navBadge.classList.add('bg-warning/20', 'text-warning', 'border-warning/30');
         if (icon) icon.className = 'fas fa-pause-circle text-xs';
-        if (label) label.textContent = t('nav.paused');
-        navBadge.setAttribute('aria-label', t('nav.paused'));
       } else {
         navBadge.classList.add('bg-primary/15', 'text-primary', 'border-primary/30');
         if (icon) icon.className = 'fas fa-spinner fa-spin text-xs';
-        if (label) label.textContent = t('nav.scanning');
-        navBadge.setAttribute('aria-label', t('nav.scanning'));
       }
+      if (label) label.textContent = t(labelKey);
+      navBadge.setAttribute('aria-label', t(labelKey));
     });
 
     banner.classList.remove('bg-primary/10', 'border-primary/30', 'bg-warning/10', 'border-warning/30');
@@ -1048,7 +1091,7 @@ function updateDashboardScanBanner(progress) {
 
     const titleEl = document.getElementById('dashboard-scan-title');
     if (titleEl) {
-      titleEl.textContent = isPaused ? t('dashboard.scanPaused') : t('dashboard.scanRunning');
+      titleEl.textContent = progress.status === 'stopping' ? t('scan.stopping') : isPaused ? t('dashboard.scanPaused') : t('dashboard.scanRunning');
       titleEl.className = isPaused ? 'font-semibold text-warning' : 'font-semibold text-primary';
     }
 
@@ -1070,7 +1113,7 @@ function updateDashboardScanBanner(progress) {
     const pctEl = document.getElementById('dashboard-scan-pct');
     const btnEl = document.getElementById('dashboard-scan-btn');
 
-    if (msgEl) msgEl.textContent = isPaused ? t('scan.waiting') : clean;
+    if (msgEl) msgEl.textContent = clean;
     if (pctEl) {
       pctEl.textContent = pct + '%';
       pctEl.className = isPaused ? 'text-2xl font-bold text-warning' : 'text-2xl font-bold text-primary';
@@ -1097,39 +1140,83 @@ function hideScanBanner() {
 }
 
 async function stopScan() {
+  const button = document.getElementById('stop-btn');
+  button.disabled = true;
   try {
-    await apiPost('/scan/stop');
-    if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
-    isScanning = false;
-    showToast(t('scan.stopped'), 'info');
-    enableScanControls();
-    clearLocalScanState();
-  } catch (error) { showToast(t('scan.stopError', { message: error.message }), 'error'); }
+    if (activeImageJob) {
+      const response = await apiPost('/image/stop', { job_id: activeImageJob });
+      if (!response.success) throw new Error(response.error);
+      if (activeImageJob) renderScanControlStatus('stopping');
+      return;
+    }
+    const { progress } = await apiPost('/scan/stop');
+    if (!isScanning) return;
+    updateScanUI(progress);
+    updateDashboardScanBanner(progress);
+    pollScanProgress();
+  } catch (error) {
+    button.disabled = scanControlStatus === 'stopping';
+    showToast(t('scan.stopError', { message: error.message }), 'error');
+  }
 }
 
 async function pauseScan() {
   const btn = document.getElementById('pause-btn');
-  // Check state via a data attribute to avoid relying on button text (which may vary by lang)
   const isPaused = btn?.dataset.paused === 'true';
+  btn.disabled = true;
   try {
+    const action = isPaused ? 'resume' : 'pause';
+    if (activeImageJob) {
+      const response = await apiPost('/image/' + action, { job_id: activeImageJob });
+      if (!response.success) throw new Error(response.error);
+      if (activeImageJob && scanControlStatus !== 'stopping') renderScanControlStatus(isPaused ? 'imaging' : 'paused');
+      return;
+    }
+    const { progress } = await apiPost('/scan/' + action);
+    if (!isScanning || scanControlStatus === 'stopping') return;
+    updateScanUI(progress);
+    updateDashboardScanBanner(progress);
     if (isPaused) {
-      await apiPost('/scan/resume');
-      btn.dataset.paused = 'false';
-      btn.innerHTML = `<i class="fas fa-pause mr-1"></i>${t('recovery.pause')}`;
       showToast(t('scan.resumed'), 'success');
-      pollScanProgress(state.currentJob, activeScanViewToken);
+      pollScanProgress();
     } else {
-      await apiPost('/scan/pause');
-      btn.dataset.paused = 'true';
-      btn.innerHTML = `<i class="fas fa-play mr-1"></i>${t('recovery.resume')}`;
       showToast(t('scan.pausedToast'), 'info');
-      // Fecha a conexão contínua durante o pause
       if (scanEventSource) { scanEventSource.close(); scanEventSource = null; }
     }
-  } catch (error) { showToast(t('scan.pauseError', { message: error.message }), 'error'); }
+  } catch (error) {
+    showToast(t('scan.pauseError', { message: error.message }), 'error');
+  } finally {
+    btn.disabled = scanControlStatus === 'stopping';
+  }
+}
+
+let lastScanProgress = null;
+let scanControlStatus = 'scanning';
+
+function renderScanControlStatus(status) {
+  scanControlStatus = status;
+  const paused = status === 'paused';
+  const stopping = status === 'stopping';
+  const start = document.getElementById('start-scan-btn');
+  const pause = document.getElementById('pause-btn');
+  const stop = document.getElementById('stop-btn');
+  const icon = paused ? 'fa-pause' : 'fa-spinner fa-spin';
+  const label = paused ? 'scan.paused' : stopping ? 'scan.stopping' : status === 'imaging' ? 'image.creating' : 'nav.scanning';
+  start.dataset.scanStatus = status;
+  document.getElementById('scan-progress').dataset.scanStatus = status;
+  start.innerHTML = `<i class="fas ${icon} mr-2" aria-hidden="true"></i>${t(label)}`;
+  pause.dataset.paused = String(paused);
+  pause.innerHTML = `<i class="fas ${paused ? 'fa-play' : 'fa-pause'} mr-1" aria-hidden="true"></i>${t(paused ? 'recovery.resume' : 'recovery.pause')}`;
+  pause.disabled = stopping;
+  stop.disabled = stopping;
 }
 
 function updateScanUI(progress) {
+  lastScanProgress = progress;
+  document.getElementById('scan-progress').dataset.scanStatus = progress.status;
+  if (progress.status !== scanControlStatus && ['scanning', 'paused', 'stopping'].includes(progress.status)) {
+    renderScanControlStatus(progress.status);
+  }
   const bar = document.getElementById('progress-bar');
   const message = document.getElementById('progress-message');
   const percent = document.getElementById('progress-percent');
@@ -1214,6 +1301,7 @@ async function loadScanResults(jobId = state.currentJob, viewToken = activeScanV
         },
         jobId: response.job_id || jobId || '',
         createdAt: response.created_at || '',
+        partial: response.status === 'cancelled',
       };
       displayScanResults();
       document.getElementById('scan-results')?.classList.remove('hidden');
@@ -1227,7 +1315,13 @@ let currentSelectionSort = 'confidence_desc';
 
 // Paginação local
 let currentPage = 1;
-const itemsPerPage = 50;
+const pageSizeControl = document.getElementById('results-page-size');
+let itemsPerPage = Number(pageSizeControl.value);
+pageSizeControl.addEventListener('change', () => {
+  const firstVisible = (currentPage - 1) * itemsPerPage;
+  itemsPerPage = Number(pageSizeControl.value);
+  goToPage(Math.floor(firstVisible / itemsPerPage) + 1);
+});
 
 function applySelectionFilter(cat) {
   currentSelectionFilter = cat;
@@ -1240,11 +1334,6 @@ function applySelectionSort(sortType) {
   currentSelectionSort = sortType;
   currentPage = 1; // Reseta página
   closeResultsMenu();
-  displayScanResults();
-}
-
-function changePage(delta) {
-  currentPage += delta;
   displayScanResults();
 }
 
@@ -1276,7 +1365,8 @@ function displayScanResults() {
         : state.currentScanMeta.mode;
     const rawStatus = state.currentScanMeta.scanContext?.raw_fragments_status;
     const rawNote = ['unavailable', 'limited', 'incomplete'].includes(rawStatus) ? t(`raw.${rawStatus}`) : '';
-    const metaParts = [sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt, rawNote].filter(Boolean);
+    const partial = state.currentScanMeta.partial ? t('scan.partialLabel') : '';
+    const metaParts = [partial, sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt, rawNote].filter(Boolean);
     resultsMeta.textContent = metaParts.join(' • ');
     resultsMeta.classList.remove('hidden');
   }
@@ -1285,7 +1375,7 @@ function displayScanResults() {
     tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFiles')}</td></tr>`;
     updatePageCheckbox([]);
     updateRecoverButton();
-    renderPaginationControls(0, 0);
+    renderPager('results-pager', 1, 0, itemsPerPage, goToPage);
     return;
   }
 
@@ -1295,7 +1385,7 @@ function displayScanResults() {
     tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFilterMatch')}</td></tr>`;
     updatePageCheckbox([]);
     updateRecoverButton();
-    renderPaginationControls(0, 0);
+    renderPager('results-pager', 1, 0, itemsPerPage, goToPage);
     return;
   }
 
@@ -1316,12 +1406,20 @@ function displayScanResults() {
     const category = result.category || getCategoryByExtension(result.extension);
     const categoryLabel = result.heuristic_reconstruction ? t('recovery.heuristicReconstruction')
       : result.fragment_kind ? t('raw.labelShort') : translateCategory(category);
-    const detectionLabel = /^(filesystem:|ntfs:|fat32:|exfat:)/.test(result.signature_matched || '')
-      ? t('catalog.metadata') : '';
+    const detectionLabel = /^(filesystem:|ntfs:|fat32:|exfat:|ext4:)/.test(result.signature_matched || '')
+      ? t('catalog.metadata') : result.signature_matched === 'pronom:fixed-header' ? t('catalog.identification') : '';
     const confColor = result.confidence >= 0.8 ? 'text-success' : result.confidence >= 0.5 ? 'text-warning' : 'text-danger';
     const statusIcon = result.confidence >= 0.8 ? '<i class="fas fa-check-circle text-success"></i>'
       : result.confidence >= 0.5 ? '<i class="fas fa-exclamation-circle text-warning"></i>'
       : '<i class="fas fa-times-circle text-danger"></i>';
+    const facts = [];
+    if (result.filesystem) facts.push(t('confidence.metadata', { filesystem: result.filesystem }));
+    if (['valid', 'partial', 'corrupt'].includes(result.validation_status)) {
+      facts.push(t(`confidence.${result.validation_status}`));
+    }
+    if (result.is_fragmented) facts.push(t('confidence.fragmented'));
+    if (result.allocated_evidence < 0) facts.push(t('confidence.allocated'));
+    if (!facts.length) facts.push(t('confidence.estimated'));
       
     const isChecked = state.selectedFiles.has(result.originalIndex);
     
@@ -1338,20 +1436,36 @@ function displayScanResults() {
       </td>
       <td class="px-4 py-3 text-sm">${formatBytes(result.size)}</td>
       <td class="px-4 py-3">
-        <div class="flex items-center">
-          ${statusIcon}
-          <span class="ml-2 ${confColor} font-medium">${(result.confidence * 100).toFixed(0)}%</span>
-        </div>
+        <details class="confidence-details">
+          <summary class="${confColor}">
+            <span aria-hidden="true">${statusIcon}</span>
+            <span>${(result.confidence * 100).toFixed(0)}%</span>
+            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+            <span class="sr-only">${t('confidence.explain')}</span>
+          </summary>
+          <ul>${facts.map(fact => `<li>${escapeHtml(fact)}</li>`).join('')}</ul>
+        </details>
       </td>
       <td class="px-4 py-3 text-sm text-gray-400 font-mono text-xs">0x${result.offset.toString(16).toUpperCase()}</td>
       <td class="px-4 py-3">
-        <button onclick="recoverSingleFile(${result.originalIndex})" class="p-2 bg-gray-700 hover:bg-gray-600 rounded text-gray-300 transition" title="${t('table.recover')}">
-          <i class="fas fa-download"></i>
-        </button>
+        <div class="result-row-actions">
+          <button type="button" data-preview-index="${result.originalIndex}" class="control-button">
+            <i class="fas fa-eye" aria-hidden="true"></i>
+          </button>
+          <button type="button" data-recover-row class="control-button" title="${t('table.recover')}">
+            <i class="fas fa-download" aria-hidden="true"></i>
+          </button>
+        </div>
       </td>
     `;
     row.querySelector('.file-checkbox').setAttribute('aria-label', t('recovery.selectFile', { filename }));
-    row.querySelector('button').setAttribute('aria-label', t('recovery.recoverFile', { filename }));
+    const previewButton = row.querySelector('[data-preview-index]');
+    previewButton.title = t('preview.title');
+    previewButton.setAttribute('aria-label', t('preview.open', { filename }));
+    previewButton.onclick = () => openFilePreview(result.originalIndex);
+    const recoverButton = row.querySelector('[data-recover-row]');
+    recoverButton.setAttribute('aria-label', t('recovery.recoverFile', { filename }));
+    recoverButton.onclick = () => recoverSelected([result.originalIndex]);
     tbody.appendChild(row);
   });
 
@@ -1359,62 +1473,151 @@ function displayScanResults() {
   updatePageCheckbox(paginatedItems);
   
   updateRecoverButton();
-  renderPaginationControls(totalItems, totalPages);
+  renderPager('results-pager', currentPage, totalItems, itemsPerPage, goToPage);
 }
 
-function renderPaginationControls(totalItems, totalPages) {
-  const infoEl = document.getElementById('pagination-info');
-  const numbersEl = document.getElementById('pagination-numbers');
-  const btnPrev = document.getElementById('btn-prev-page');
-  const btnNext = document.getElementById('btn-next-page');
-  
-  if (!infoEl || !numbersEl || !btnPrev || !btnNext) return;
+function renderPager(id, page, total, pageSize, navigate) {
+  const pager = document.getElementById(id);
+  pager.hidden = total === 0;
+  if (!total) return;
 
-  if (totalItems === 0) {
-    infoEl.textContent = t('pagination.empty');
-    numbersEl.innerHTML = '';
-    btnPrev.disabled = true;
-    btnNext.disabled = true;
-    return;
+  const pages = Math.ceil(total / pageSize);
+  const controls = pager.querySelector('.pagination-controls');
+  controls.hidden = pages <= 1;
+  const format = new Intl.NumberFormat(currentLang);
+  pager.querySelector('[data-page-range]').textContent = t('pagination.range', {
+    start: format.format((page - 1) * pageSize + 1),
+    end: format.format(Math.min(page * pageSize, total)),
+    total: format.format(total),
+  });
+  pager.querySelector('[data-page-current]').textContent = t('pagination.position', {
+    page: format.format(page), total: format.format(pages),
+  });
+  const [previous, next] = controls.querySelectorAll('[data-page-step]');
+  previous.disabled = page <= 1;
+  next.disabled = page >= pages;
+  previous.onclick = () => navigate(page - 1);
+  next.onclick = () => navigate(page + 1);
+
+  const numbers = controls.querySelector('[data-page-numbers]');
+  const restoreFocus = numbers.contains(document.activeElement);
+  const visible = [...new Set([1, page - 1, page, page + 1, pages])]
+    .filter(number => number >= 1 && number <= pages).sort((a, b) => a - b);
+  const labels = visible.flatMap((number, index) => [
+    number > visible[index - 1] + 1 ? '<span aria-hidden="true">…</span>' : '',
+    `<button type="button" data-page="${number}" ${number === page ? 'aria-current="page"' : ''}
+      aria-label="${t('pagination.page', { page: format.format(number) })}">${format.format(number)}</button>`,
+  ]);
+  numbers.innerHTML = labels.join('');
+  numbers.querySelectorAll('button').forEach(button => {
+    button.onclick = () => navigate(Number(button.dataset.page));
+  });
+  if (restoreFocus && !controls.hidden) numbers.querySelector('[aria-current="page"]').focus({ preventScroll: true });
+}
+
+const filePreview = document.getElementById('file-preview');
+const previewContent = document.getElementById('file-preview-content');
+const previewStatus = document.getElementById('file-preview-status');
+let previewItems = [];
+let previewPosition = 0;
+let previewRequest = 0;
+
+function openFilePreview(index) {
+  previewItems = getFilteredResultsWithIndex();
+  const position = previewItems.findIndex(item => item.originalIndex === index);
+  if (position < 0 || !state.currentJob) return;
+  filePreview.showModal();
+  showFilePreview(position);
+}
+
+async function showFilePreview(position) {
+  const result = previewItems[position];
+  if (!result) return;
+  previewPosition = position;
+  const request = ++previewRequest;
+  const job = state.currentJob;
+  const name = result.filename || result.extension.toUpperCase();
+  const validation = ['valid', 'partial', 'corrupt'].includes(result.validation_status)
+    ? t(`confidence.${result.validation_status}`) : '';
+  document.getElementById('file-preview-name').textContent = name;
+  document.getElementById('file-preview-meta').textContent = [
+    translateCategory(result.category || getCategoryByExtension(result.extension)),
+    `.${result.extension}`, formatBytes(result.size),
+    t('preview.confidence', { percent: Math.round(result.confidence * 100) }),
+    result.filesystem, validation,
+  ].filter(Boolean).join(' · ');
+  document.getElementById('file-preview-position').textContent = t('preview.position', { position: position + 1, total: previewItems.length });
+  document.getElementById('file-preview-previous').disabled = position <= 0;
+  document.getElementById('file-preview-next').disabled = position >= previewItems.length - 1;
+  document.getElementById('file-preview-selected').checked = state.selectedFiles.has(result.originalIndex);
+  previewContent.replaceChildren();
+  previewContent.scrollTop = 0;
+  previewStatus.textContent = t('preview.loading');
+  previewContent.setAttribute('aria-busy', 'true');
+  try {
+    const { preview } = await apiPost('/scan/preview', { job_id: job, index: result.originalIndex });
+    if (request !== previewRequest || !filePreview.open || job !== state.currentJob) return;
+    renderFilePreview(preview);
+  } catch (error) {
+    if (request === previewRequest && filePreview.open) previewStatus.textContent = error.message;
+  } finally {
+    if (request === previewRequest) previewContent.setAttribute('aria-busy', 'false');
   }
+}
 
-  const startIdx = (currentPage - 1) * itemsPerPage + 1;
-  const endIdx = Math.min(currentPage * itemsPerPage, totalItems);
-  infoEl.textContent = t('pagination.range', { start: startIdx, end: endIdx, total: totalItems });
-
-  btnPrev.disabled = currentPage === 1;
-  btnNext.disabled = currentPage === totalPages;
-
-  let pagesHtml = '';
-  // Limitação simples para não explodir os botões numéricos
-  const maxNavBtns = 5;
-  let startPage = Math.max(1, currentPage - Math.floor(maxNavBtns / 2));
-  let endPage = Math.min(totalPages, startPage + maxNavBtns - 1);
-  
-  if (endPage - startPage + 1 < maxNavBtns) {
-    startPage = Math.max(1, endPage - maxNavBtns + 1);
-  }
-
-  if (startPage > 1) {
-    pagesHtml += `<button onclick="goToPage(1)" class="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm">1</button>`;
-    if (startPage > 2) pagesHtml += `<span class="px-2 py-1 text-gray-500">...</span>`;
-  }
-
-  for (let i = startPage; i <= endPage; i++) {
-    if (i === currentPage) {
-      pagesHtml += `<button aria-current="page" class="pagination-current px-3 py-1 rounded-lg text-sm">${i}</button>`;
-    } else {
-      pagesHtml += `<button onclick="goToPage(${i})" class="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm">${i}</button>`;
+function renderFilePreview(preview) {
+  if (preview.kind === 'image') {
+    const image = document.createElement('img');
+    image.src = `data:image/png;base64,${preview.png_base64}`;
+    image.alt = t('preview.thumbnail');
+    previewContent.append(image);
+    previewStatus.textContent = t('preview.dimensions', { width: preview.width, height: preview.height });
+  } else if (preview.kind === 'text') {
+    const text = document.createElement('pre');
+    text.dir = 'auto';
+    text.textContent = preview.text;
+    previewContent.append(text);
+    previewStatus.textContent = t(preview.truncated ? 'preview.excerpt' : 'preview.text');
+  } else if (preview.kind === 'archive') {
+    const entries = document.createElement('ul');
+    for (const entry of preview.entries) {
+      const row = document.createElement('li');
+      const name = document.createElement('bdi');
+      const size = document.createElement('span');
+      name.textContent = entry.name;
+      size.textContent = formatBytes(entry.size);
+      row.append(name, size);
+      entries.append(row);
     }
+    previewContent.append(entries);
+    previewStatus.textContent = t('preview.entries', { shown: preview.entries.length, total: preview.total });
+  } else {
+    const message = document.createElement('p');
+    message.className = 'file-preview-empty';
+    message.textContent = t(`preview.${preview.reason}`);
+    previewContent.append(message);
+    previewStatus.textContent = '';
   }
-
-  if (endPage < totalPages) {
-    if (endPage < totalPages - 1) pagesHtml += `<span class="px-2 py-1 text-gray-500">...</span>`;
-    pagesHtml += `<button onclick="goToPage(${totalPages})" class="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm">${totalPages}</button>`;
-  }
-
-  numbersEl.innerHTML = pagesHtml;
 }
+
+document.getElementById('file-preview-previous').onclick = () => showFilePreview(previewPosition - 1);
+document.getElementById('file-preview-next').onclick = () => showFilePreview(previewPosition + 1);
+document.getElementById('file-preview-selected').onchange = event => {
+  const index = previewItems[previewPosition].originalIndex;
+  const visible = document.querySelector(`.file-checkbox[data-index="${index}"]`);
+  if (visible) visible.checked = event.target.checked;
+  toggleSingleFile(event.target, index);
+};
+document.getElementById('file-preview-recover').onclick = () => {
+  const index = previewItems[previewPosition].originalIndex;
+  filePreview.close();
+  recoverSelected([index]);
+};
+filePreview.addEventListener('close', () => {
+  previewRequest++;
+  previewItems = [];
+  previewContent.replaceChildren();
+});
 
 function formatBytes(bytes, decimals = 2) {
   if (bytes === 0) return '0 Bytes';
@@ -1537,11 +1740,15 @@ function updateRecoverButton() {
   }
 }
 
-async function recoverSelected() {
-  if (state.selectedFiles.size === 0) { showToast(t('recovery.selectAtLeastOne'), 'warning'); return; }
-  const indices = Array.from(state.selectedFiles);
-  const outputDir = document.getElementById("recovery-output-dir").value.trim();
-  if (!outputDir) { showToast(t("recovery.outputRequired"), "warning"); return; }
+async function recoverSelected(indices = Array.from(state.selectedFiles)) {
+  if (!indices.length) { showToast(t('recovery.selectAtLeastOne'), 'warning'); return; }
+  const destination = document.getElementById('recovery-output-dir');
+  const outputDir = destination.value.trim();
+  if (!outputDir) {
+    destination.focus();
+    showToast(t('recovery.outputRequired'), 'warning');
+    return;
+  }
   const attemptRepair = document.getElementById('recovery-attempt-repair').checked;
   const alternatives = document.getElementById('recovery-export-alternatives');
   try {
@@ -1556,6 +1763,19 @@ async function recoverSelected() {
       pollRecoveryResults();
     } else throw new Error(response.error);
   } catch (error) { showToast(`${t('common.error')}: ${error.message}`, 'error'); }
+}
+
+async function exportForensicReport() {
+  try {
+    const report = await apiPost('/export/results', { format: 'forensic', job_id: state.currentJob });
+    if (!report.success) throw new Error(report.error);
+    const download = document.createElement('a');
+    download.href = report.download_url;
+    download.download = report.filename;
+    download.click();
+  } catch (error) {
+    showToast(`${t('common.error')}: ${error.message}`, 'error');
+  }
 }
 
 function pollRecoveryResults() {
@@ -1606,16 +1826,17 @@ async function loadRecoveryResults() {
   }
 }
 
-async function recoverSingleFile(index) {
-  state.selectedFiles.clear();
-  state.selectedFiles.add(index);
-  updateRecoverButton();
-  await recoverSelected();
-}
-
 async function loadSmartData() {
   const container = document.getElementById('smart-container');
   if (!container) return;
+  apiGet('/smart/status').then(({ engine }) => {
+    if (!['bundled', 'system', 'windows', 'unavailable'].includes(engine)) return;
+    const detail = document.getElementById('smart-engine');
+    const label = document.getElementById('smart-engine-label');
+    label.dataset.i18n = `smart.engine.${engine}`;
+    label.textContent = t(label.dataset.i18n);
+    detail.hidden = false;
+  }).catch(error => console.debug('SMART status unavailable', error));
   container.innerHTML = `
     <div class="empty-state" role="status">
       <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
@@ -2037,19 +2258,29 @@ function renderSmartExtraMetrics(drive) {
     </div>`;
 }
 
-async function loadLogs() {
+let logPage = 1;
+let logRequest = 0;
+
+async function loadLogs(page = logPage) {
+  const request = ++logRequest;
   const content = document.getElementById('logs-content');
+  const pager = document.getElementById('logs-pager');
   content.setAttribute('aria-busy', 'true');
-  content.innerHTML = `<div class="empty-state"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><p>${t('logs.loading')}</p></div>`;
+  if (pager.hidden) {
+    content.innerHTML = `<div class="empty-state" role="status"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><p>${t('logs.loading')}</p></div>`;
+  }
   try {
-    const response = await apiGet('/logs');
+    const response = await apiGet(`/logs?page=${page}`);
+    if (request !== logRequest) return false;
     if (!response.success) throw new Error(response.error || t('common.error'));
+    logPage = response.page;
+    renderPager('logs-pager', logPage, response.total, response.page_size, loadLogs);
     if (!response.logs.length) {
       content.innerHTML = `<div class="empty-state"><i class="fas fa-file-lines" aria-hidden="true"></i><h2>${t('logs.noneAvailable')}</h2></div>`;
       return true;
     }
-    content.innerHTML = response.logs.map(log => {
-      const lines = _parseLogs(log.content);
+    content.innerHTML = response.logs.map((log, fileIndex) => {
+      const lines = log.lines.map(parseLogLine);
       return `
         <article class="log-file">
           <header class="log-file-header">
@@ -2058,13 +2289,22 @@ async function loadLogs() {
               <i class="fas fa-trash mr-1" aria-hidden="true"></i>${t('logs.delete')}
             </button>
           </header>
-          ${lines.length ? `<ul>${lines.slice(0, 200).map(line => `
+          <ul>${lines.map((line, index) => {
+            const report = log.reports?.[index];
+            return `
             <li class="log-entry">
               <time>${escapeHtml(line.time || '—')}</time>
               <span class="status-pill log-entry-level ${_levelClass(line.level)}">${escapeHtml(line.level)}</span>
-              <span class="log-message">${escapeHtml(line.message)}</span>
-            </li>`).join('')}</ul>` : `<p class="px-3 py-3 text-sm text-gray-400">${t('logs.noneAvailable')}</p>`}
-          ${lines.length > 200 ? `<p class="px-3 py-2 text-xs text-gray-400">${t('logs.hiddenLines', { count: lines.length - 200 })}</p>` : ''}
+              <div class="log-message">${report ? `
+                <span>${t('logs.reportSaved')}</span>
+                <button type="button" class="log-report-path" data-report="${fileIndex}:${index}">
+                  <i class="fas fa-folder-open" aria-hidden="true"></i><span>${escapeHtml(report.path)}</span>
+                </button>
+                <button type="button" class="log-copy-path" data-copy-folder="${fileIndex}:${index}">
+                  <i class="fas fa-copy" aria-hidden="true"></i><span>${t('logs.copyFolder')}</span>
+                </button>` : escapeHtml(line.message)}</div>
+            </li>`;
+          }).join('')}</ul>
         </article>`;
     }).join('');
     content.querySelectorAll('[data-delete-log]').forEach((button, index) => {
@@ -2072,12 +2312,37 @@ async function loadLogs() {
       button.setAttribute('aria-label', t('logs.deleteFile', { filename }));
       button.addEventListener('click', () => deleteLog(filename));
     });
+    content.querySelectorAll('[data-report], [data-copy-folder]').forEach(button => {
+      const [file, row] = (button.dataset.report ?? button.dataset.copyFolder).split(':');
+      const report = response.logs[file].reports[row];
+      if (button.hasAttribute('data-report')) {
+        button.setAttribute('aria-label', t('logs.revealReport', { filename: report.filename }));
+        button.addEventListener('click', async () => {
+          try {
+            await apiPost('/logs/reveal', { filename: report.filename });
+          } catch (error) {
+            showToast(error.message, 'error');
+          }
+        });
+      } else {
+        button.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(report.folder);
+            showToast(t('logs.folderCopied'), 'success');
+          } catch {
+            showToast(t('logs.copyError'), 'error');
+          }
+        });
+      }
+    });
     return true;
   } catch (error) {
+    if (request !== logRequest) return false;
+    pager.hidden = true;
     content.textContent = `${t('common.error')}: ${error.message}`;
     return false;
   } finally {
-    content.setAttribute('aria-busy', 'false');
+    if (request === logRequest) content.setAttribute('aria-busy', 'false');
   }
 }
 
@@ -2094,20 +2359,18 @@ async function clearAllLogs() {
   if (!confirm(t('logs.clearConfirm'))) return;
   try {
     const res = await apiPost('/logs/clear');
-    if (res.success) { showToast(t('logs.updated'), 'success'); loadLogs(); }
+    if (res.success) { showToast(t('logs.updated'), 'success'); loadLogs(1); }
     else showToast(res.error || `${t('common.error')}`, 'error');
   } catch (e) { showToast(`${t('common.error')}: ${e.message}`, 'error'); }
 }
 async function refreshLogs() {
-  if (await loadLogs()) showToast(t('logs.updated'), 'success');
+  if (await loadLogs(1)) showToast(t('logs.updated'), 'success');
 }
 
-function _parseLogs(raw) {
-  return (raw || '').trim().split('\n').filter(Boolean).slice().reverse().map(line => {
-    const m = line.match(/^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})[,.\d]*\s+-\s+\S+\s+-\s+(\w+)\s+-\s+(.+)$/);
-    if (m) return { time: m[1], level: m[2].toUpperCase(), message: m[3] };
-    return { time: '', level: 'INFO', message: line };
-  });
+function parseLogLine(line) {
+  const match = line.match(/^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})[,.\d]*\s+-\s+\S+\s+-\s+(\w+)\s+-\s+(.+)$/);
+  if (match) return { time: match[1], level: match[2].toUpperCase(), message: match[3] };
+  return { time: '', level: 'INFO', message: line };
 }
 
 function _levelClass(level) {
@@ -2173,7 +2436,8 @@ function showToast(message, type = 'info') {
 
 function disableScanControls() {
   const btn = document.getElementById('start-scan-btn');
-  if (btn) { btn.disabled = true; btn.classList.add('opacity-50','cursor-not-allowed'); btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i>${t('nav.scanning')}`; }
+  if (btn) { btn.disabled = true; btn.classList.add('opacity-50','cursor-not-allowed'); }
+  renderScanControlStatus('scanning');
   const dsel = document.getElementById('scan-drive');
   const msel = document.getElementById('scan-mode');
   const fsel = document.getElementById('scan-folder-path');
@@ -2197,7 +2461,10 @@ function disableScanControls() {
 
 function enableScanControls() {
   const btn = document.getElementById('start-scan-btn');
-  if (btn) { btn.disabled = false; btn.classList.remove('opacity-50','cursor-not-allowed'); btn.innerHTML = `<i class="fas fa-play mr-2"></i>${t('recovery.start')}`; }
+  if (btn) { btn.disabled = false; delete btn.dataset.scanStatus; btn.classList.remove('opacity-50','cursor-not-allowed'); btn.innerHTML = `<i class="fas fa-play mr-2"></i>${t('recovery.start')}`; }
+  scanControlStatus = 'idle';
+  document.getElementById('pause-btn').disabled = false;
+  document.getElementById('stop-btn').disabled = false;
   const dsel = document.getElementById('scan-drive');
   const msel = document.getElementById('scan-mode');
   const fsel = document.getElementById('scan-folder-path');

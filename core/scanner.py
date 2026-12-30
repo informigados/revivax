@@ -31,10 +31,10 @@ from .ntfs import (
 from .fat32 import (
     contiguous_clusters as fat32_contiguous_clusters,
     cluster_chain as fat32_cluster_chain,
-    is_cluster_free as fat32_is_cluster_free,
     iter_directory_entries as fat32_iter_directory_entries,
     read_boot_sector as read_fat32_boot_sector,
-    read_fat as read_fat32_table,
+    read_fat_copies as read_fat32_tables,
+    fat_entry as fat32_fat_entry,
 )
 from .exfat import (
     contiguous_clusters as exfat_contiguous_clusters,
@@ -46,6 +46,7 @@ from .exfat import (
     read_root_directory as read_exfat_root_directory,
 )
 from .candidates import Extent, RecoveryCandidate
+from .ext4 import Ext4Volume
 from .formats import (
     CABParser, ISO9660Parser, JPEGParser, MP3Parser, MP4MOVParser, OLEParser, PDFParser, PNGParser,
     RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
@@ -55,6 +56,8 @@ from .formats.zip_openxml import MAX_CARVE_SIZE, MAX_REPAIR_BYTES
 from .free_fragments import find_free_fragments
 from .fragments import reconstruct_aligned, reconstruct_png
 from .io.media import BytesMediaReader, FileMediaReader
+from .io.devices import available_native_disks, native_disk, open_native_disk
+from .io.partitions import PartitionStream, read_partition_table
 from .scoring import score_from_validation
 from .signatures import FileSignature, SignatureCatalog
 
@@ -414,46 +417,10 @@ class DiskScanner:
                 if mode == ScanMode.QUICK:
                     self._quick_scan(drive, drive_size, signatures, progress_callback, sector_size)
                 else:
-                    if self._aligned_read(drive, 3, 8, sector_size) == b'NTFS    ':
-                        try:
-                            self._scan_folder_deep_ntfs(
-                                drive_path, signatures, progress_callback, self.last_scan_context,
-                                include_uncatalogued=not file_types, volume_stream=drive,
-                                volume_size=drive_size, include_raw_fragments=include_raw_fragments,
-                            )
-                        except ValueError as exc:
-                            logger.debug("Metadados NTFS indisponíveis em %s: %s", drive_path, exc)
-                        if (self.results or self.was_stopped()
-                                or self.last_scan_context.get('raw_fragments_status') in {'complete', 'limited', 'incomplete'}):
-                            self.last_scan_context.update(filesystem='NTFS', strategy='ntfs_volume_metadata')
-                            self.stats['elapsed_time'] = time.time() - self.stats['start_time']
-                            return self.results
-                    if self._scan_fat32_filesystem(
-                        drive, drive_size, signatures, progress_callback, drive_path,
-                        include_uncatalogued=not file_types,
-                        include_raw_fragments=include_raw_fragments,
-                    ):
-                        self.last_scan_context.update({
-                            'filesystem': 'FAT32',
-                            'strategy': 'fat32_directory',
-                            'note_code': 'fat32_filesystem_metadata',
-                        })
-                        self.stats['elapsed_time'] = time.time() - self.stats['start_time']
-                        logger.info("Varredura FAT32 concluida. %s arquivos encontrados.", len(self.results))
-                        return self.results
-                    if self._scan_exfat_filesystem(
-                        drive, drive_size, signatures, progress_callback, drive_path,
-                        include_uncatalogued=not file_types,
-                    ):
-                        self.last_scan_context.update({
-                            'filesystem': 'exFAT',
-                            'strategy': 'exfat_directory',
-                            'note_code': 'exfat_filesystem_metadata',
-                        })
-                        self.stats['elapsed_time'] = time.time() - self.stats['start_time']
-                        logger.info("Varredura exFAT concluida. %s arquivos encontrados.", len(self.results))
-                        return self.results
-                    self._deep_scan(drive, drive_size, signatures, progress_callback, sector_size)
+                    self._scan_disk_layout(
+                        drive, drive_size, drive_path, sector_size, signatures, progress_callback,
+                        include_uncatalogued=not file_types, include_raw_fragments=include_raw_fragments,
+                    )
 
         except PermissionError:
             logger.error(f"Permissão negada para acessar {drive_path}. Execute como administrador.")
@@ -465,6 +432,154 @@ class DiskScanner:
         self.stats['elapsed_time'] = time.time() - self.stats['start_time']
         logger.info(f"Varredura concluída. {len(self.results)} arquivos encontrados em {self.stats['elapsed_time']:.2f}s")
         return self.results
+
+    def _scan_disk_layout(self, drive, size, source, sector, signatures, progress,
+                          *, include_uncatalogued, include_raw_fragments):
+        reader = _HandleMediaReader(self, drive, source, size, sector)
+        partitions, partition_sector = read_partition_table(reader, sector)
+        if not partitions:
+            self._scan_volume(drive, size, source, sector, signatures, progress,
+                              include_uncatalogued, include_raw_fragments)
+            return
+
+        completed = self.results
+        context = self.last_scan_context
+        summary = []
+        for partition in partitions:
+            self._check_pause()
+            if self.was_stopped():
+                break
+            self.last_scan_context = {**context}
+            self.results = []
+            stream = PartitionStream(reader, partition, partition_sector)
+
+            def report(current, total, message):
+                if progress:
+                    portion = min(current, total) / total if total else 0
+                    progress(partition.offset + int(partition.size * portion), size, message)
+
+            try:
+                self._scan_volume(stream, partition.size, source, partition_sector, signatures, report,
+                                  include_uncatalogued, include_raw_fragments)
+                for result in self.results:
+                    self._rebase_partition_result(result, partition)
+                completed.extend(self.results)
+                summary.append({
+                    'number': partition.number,
+                    'scheme': partition.scheme,
+                    'offset': partition.offset,
+                    'size': partition.size,
+                    'filesystem': self.last_scan_context.get('filesystem'),
+                    'strategy': self.last_scan_context.get('strategy'),
+                    'raw_fragments_status': self.last_scan_context.get('raw_fragments_status'),
+                    'files_found': len(self.results),
+                })
+            finally:
+                self.results = completed
+                self.last_scan_context = context
+        context.update(strategy='partition_table_scan', partitions=summary)
+        statuses = {part['raw_fragments_status'] for part in summary}
+        for status in ('stopped', 'limited', 'incomplete', 'complete'):
+            if status in statuses:
+                context['raw_fragments_status'] = status
+                break
+
+    @staticmethod
+    def _rebase_partition_result(result, partition):
+        result.offset += partition.offset
+        metadata = result.metadata
+        metadata['partition_number'] = partition.number
+        metadata['partition_offset'] = partition.offset
+        metadata['partition_scheme'] = partition.scheme
+        groups = [
+            metadata.get('extents', []), metadata.get('source_extents', []),
+            metadata.get('fragment_hypothesis', []),
+            *metadata.get('alternate_fragment_hypotheses', []),
+        ]
+        for extents in groups:
+            for extent in extents:
+                if not extent.get('sparse'):
+                    extent['offset'] += partition.offset
+
+    def _scan_volume(self, drive, size, source, sector, signatures, progress,
+                     include_uncatalogued, include_raw_fragments):
+        if self._aligned_read(drive, 3, 8, sector) == b'NTFS    ':
+            try:
+                self._scan_folder_deep_ntfs(
+                    source, signatures, progress, self.last_scan_context,
+                    include_uncatalogued=include_uncatalogued, volume_stream=drive,
+                    volume_size=size, include_raw_fragments=include_raw_fragments,
+                )
+            except ValueError as exc:
+                logger.debug("Metadados NTFS indisponíveis em %s: %s", source, exc)
+            if (self.results or self.was_stopped()
+                    or self.last_scan_context.get('raw_fragments_status') in {'complete', 'limited', 'incomplete'}):
+                self.last_scan_context.update(filesystem='NTFS', strategy='ntfs_volume_metadata')
+                return
+        if self._scan_fat32_filesystem(
+            drive, size, signatures, progress, source, include_uncatalogued=include_uncatalogued,
+            include_raw_fragments=include_raw_fragments,
+        ):
+            self.last_scan_context.update(filesystem='FAT32', strategy='fat32_directory',
+                                          note_code='fat32_filesystem_metadata')
+            return
+        if self._scan_exfat_filesystem(drive, size, signatures, progress, source,
+                                       include_uncatalogued=include_uncatalogued,
+                                       include_raw_fragments=include_raw_fragments):
+            self.last_scan_context.update(filesystem='exFAT', strategy='exfat_directory',
+                                          note_code='exfat_filesystem_metadata')
+            return
+        if self._scan_ext4_filesystem(drive, size, source, sector, signatures, progress, include_uncatalogued):
+            return
+        self._deep_scan(drive, size, signatures, progress, sector)
+
+    def _scan_ext4_filesystem(self, drive, size, source, sector, signatures, progress, include_uncatalogued):
+        reader = _HandleMediaReader(self, drive, source, size, sector)
+        try:
+            volume = Ext4Volume(reader)
+        except ValueError:
+            return False
+        self.last_scan_context['filesystem'] = 'ext4'
+        known = {signature.extension: signature for signature in signatures}
+        first = len(self.results)
+
+        def checkpoint():
+            self._check_pause()
+            return not self.was_stopped()
+
+        for matched in volume.files(checkpoint):
+            signature = self._metadata_signature(known, filename_extension(matched.name), include_uncatalogued)
+            if signature is None:
+                continue
+            inode = matched.inode
+            extents = matched.extents
+            offset = next((part.offset for part in extents if not part.sparse), 0)
+            validation = None
+            if len(extents) == 1 and not extents[0].sparse:
+                validation = self._validate_format(reader, offset, inode.size, signature.extension)
+            self.results.append(self._build_scan_result(
+                source_id=source, offset=offset, size=inode.size, signature=signature,
+                matched_signature='ext4:inode', discovery_method='ext4_directory',
+                filesystem='ext4', extents=list(extents), is_fragmented=len(extents) > 1,
+                validation=validation, has_filesystem_metadata=True, has_complete_extents=True,
+                cluster_free_ratio=1.0 if matched.deleted else None,
+                has_sparse_extents=any(part.sparse for part in extents),
+                metadata={
+                    'filename': matched.name, 'original_path': matched.path,
+                    'filesystem': 'ext4', 'deleted': matched.deleted, 'inode': inode.number,
+                    'source_device': source, 'deleted_timestamp': inode.deleted_at or None,
+                    'source_extents': [
+                        {'offset': part.offset, 'length': part.length, 'sparse': part.sparse} for part in extents
+                    ],
+                },
+            ))
+            self.stats['files_found'] += 1
+            if progress and (len(self.results) - first) % 64 == 1:
+                progress(0, 0, f"Metadados ext4: {self.stats['files_found']} encontrados")
+        if len(self.results) > first:
+            self.last_scan_context.update(strategy='ext4_directory', note_code='ext4_filesystem_metadata')
+            return True
+        return self.was_stopped()
 
     def get_last_scan_context(self) -> Dict:
         return dict(self.last_scan_context)
@@ -613,7 +728,11 @@ class DiskScanner:
             },
             is_fragmented=True, validation=validation, extents=extents,
         )
-        return result, fragments[-1].offset + fragments[-1].length
+        resume = next(
+            (part.offset - part.gap_bytes for part in fragments if part.gap_occupied),
+            fragments[-1].offset + fragments[-1].length,
+        )
+        return result, resume
 
     @staticmethod
     def _metadata_signature(known, extension, include_uncatalogued):
@@ -796,6 +915,12 @@ class DiskScanner:
             if actual.extension in selected:
                 return actual, magic, validation
             return None
+
+        if header_length < SIGNATURE_CATALOG.identification_span and len(header) < reader.size:
+            header += reader.read_at(len(header), SIGNATURE_CATALOG.identification_span - len(header))
+        identified = SIGNATURE_CATALOG.identify_file_header(header, name_signature.extension if name_signature else '')
+        if identified:
+            return (identified, 'pronom:fixed-header', None) if identified.extension in selected else None
 
         if name_signature and name_signature.extension in selected:
             return name_signature, 'filesystem:name', None
@@ -1299,6 +1424,13 @@ class DiskScanner:
                 drive.close()
             return
 
+        disk = native_disk(drive_path)
+        if disk:
+            stream, size = open_native_disk(disk)
+            with stream:
+                yield stream, size
+            return
+
         if not os.path.isfile(drive_path):
             raise ValueError("A origem deve ser um arquivo de imagem ou um volume compatível.")
         mode_flag = 'rb' if self.read_only else 'rb+'
@@ -1318,6 +1450,9 @@ class DiskScanner:
                 normalized = r'\\.' + '\\' + normalized[:2]
             drive_file, _ = self._open_windows_drive(normalized)
             return drive_file
+        disk = native_disk(source_path)
+        if disk:
+            return open_native_disk(disk)[0]
         return open_binary_stream(source_path)
     
     @staticmethod
@@ -1352,7 +1487,12 @@ class DiskScanner:
     ) -> bool:
         try:
             volume_info = read_fat32_boot_sector(drive)
-            fat = read_fat32_table(drive, volume_info)
+            declared_end = volume_info.total_sectors * volume_info.bytes_per_sector
+            if declared_end > drive_size:
+                raise ValueError("Volume FAT32 incompleto.")
+            cluster_count = (declared_end - volume_info.data_offset) // volume_info.cluster_size
+            copies = read_fat32_tables(drive, volume_info)
+            fat_index, fat = copies[0]
         except ValueError:
             drive.seek(0)
             return False
@@ -1361,6 +1501,13 @@ class DiskScanner:
         file_counts = {'image': 0, 'video': 0, 'audio': 0, 'document': 0, 'archive': 0, 'other': 0}
         media_reader = _HandleMediaReader(self, drive, source_id, drive_size, volume_info.bytes_per_sector)
         scanned_entries = 0
+        mirrors = [copy for _, copy in copies[1:] if copy != fat]
+
+        def cluster_free(cluster):
+            entry = fat32_fat_entry(fat, cluster)
+            if entry is None or any(fat32_fat_entry(mirror, cluster) != entry for mirror in mirrors):
+                return None
+            return entry == 0
 
         if progress_callback:
             progress_callback(0, 0, "Lendo diretorios FAT32...")
@@ -1371,7 +1518,8 @@ class DiskScanner:
             self._check_pause()
             scanned_entries += 1
 
-            if entry.is_directory or entry.size <= 0 or entry.start_cluster < 2:
+            if (entry.is_directory or not 0 < entry.size <= cluster_count * volume_info.cluster_size
+                    or not 2 <= entry.start_cluster < cluster_count + 2):
                 continue
 
             extension = filename_extension(entry.name)
@@ -1379,7 +1527,7 @@ class DiskScanner:
             if not signature:
                 continue
 
-            first_cluster_free = fat32_is_cluster_free(fat, entry.start_cluster)
+            first_cluster_free = cluster_free(entry.start_cluster)
             if entry.is_deleted and first_cluster_free is True:
                 clusters = fat32_contiguous_clusters(entry.start_cluster, entry.size, volume_info.cluster_size)
                 chain_source = 'contiguous_deleted'
@@ -1399,6 +1547,8 @@ class DiskScanner:
             extents: List[Extent] = []
             source_extents = []
             for cluster in clusters:
+                if not 2 <= cluster < cluster_count + 2:
+                    break
                 length = min(volume_info.cluster_size, remaining)
                 if length <= 0:
                     break
@@ -1407,17 +1557,17 @@ class DiskScanner:
                 source_extents.append({'offset': offset, 'length': length})
                 remaining -= length
 
-            if not extents:
+            if not extents or remaining:
                 continue
 
             free_clusters = 0
             allocated_clusters = 0
             unknown_clusters = 0
             for cluster in clusters:
-                cluster_free = fat32_is_cluster_free(fat, cluster)
-                if cluster_free is None:
+                free = cluster_free(cluster)
+                if free is None:
                     unknown_clusters += 1
-                elif cluster_free:
+                elif free:
                     free_clusters += 1
                 else:
                     allocated_clusters += 1
@@ -1440,6 +1590,8 @@ class DiskScanner:
                 'attributes': entry.attributes,
                 'short_name': entry.short_name,
                 'chain_source': chain_source,
+                'fat_copy': fat_index,
+                'fat_mirrors_disagree': bool(unknown_clusters and mirrors),
                 'clusters': list(clusters),
                 'source_extents': source_extents,
                 'fat32_cluster_usage': {
@@ -1465,7 +1617,7 @@ class DiskScanner:
                 validation=validation,
                 base_confidence=0.86 if entry.is_deleted else 0.91,
                 has_filesystem_metadata=True,
-                has_complete_extents=bool(source_extents),
+                has_complete_extents=unknown_clusters == 0,
                 cluster_free_ratio=cluster_free_ratio,
                 extents=extents,
             )
@@ -1483,21 +1635,11 @@ class DiskScanner:
                 )
 
         if include_raw_fragments and not self.was_stopped():
-            declared_end = volume_info.total_sectors * volume_info.bytes_per_sector
-            cluster_count = (declared_end - volume_info.data_offset) // volume_info.cluster_size
-            flags = int.from_bytes(media_reader.read_at(40, 2), 'little')
-            if flags & 0x80:
-                trustworthy_fat = (flags & 0xf) == 0
-            else:
-                trustworthy_fat = volume_info.fat_count == 1 or (
-                    volume_info.fat_count == 2 and len(fat) <= 64 * 1024 * 1024
-                    and media_reader.read_at(volume_info.fat_offset + len(fat), len(fat)) == fat
-                )
-            if trustworthy_fat and 0 < cluster_count <= len(fat) // 4 - 2 and declared_end <= drive_size:
+            if volume_info.active_fat is not None or len(copies) == volume_info.fat_count:
                 self._append_raw_fragments(
                     media_reader, volume_info.cluster_size, volume_info.bytes_per_sector,
                     volume_info.data_offset, cluster_count,
-                    lambda index: index + 2 != volume_info.root_cluster and fat32_is_cluster_free(fat, index + 2),
+                    lambda index: index + 2 != volume_info.root_cluster and cluster_free(index + 2),
                     progress_callback,
                 )
 
@@ -1523,16 +1665,19 @@ class DiskScanner:
         source_id: str = "scan-source",
         *,
         include_uncatalogued: bool = False,
+        include_raw_fragments: bool = False,
     ) -> bool:
         try:
             volume_info = read_exfat_boot_sector(drive)
+            if volume_info.volume_length * volume_info.bytes_per_sector > drive_size:
+                raise ValueError("Volume exFAT incompleto.")
             fat = read_exfat_table(drive, volume_info)
             root_directory_data = read_exfat_root_directory(drive, volume_info, fat)
         except ValueError:
             drive.seek(0)
             return False
 
-        allocation_bitmap = read_exfat_allocation_bitmap(drive, volume_info, root_directory_data)
+        allocation_bitmap = read_exfat_allocation_bitmap(drive, volume_info, root_directory_data, fat)
         signature_by_extension = {sig.extension.lower(): sig for sig in signatures}
         file_counts = {'image': 0, 'video': 0, 'audio': 0, 'document': 0, 'archive': 0, 'other': 0}
         media_reader = _HandleMediaReader(self, drive, source_id, drive_size, volume_info.bytes_per_sector)
@@ -1547,7 +1692,8 @@ class DiskScanner:
             self._check_pause()
             scanned_entries += 1
 
-            if entry.is_directory or entry.size <= 0 or entry.start_cluster < 2:
+            if (entry.is_directory or not 0 < entry.size <= volume_info.cluster_count * volume_info.cluster_size
+                    or not 2 <= entry.start_cluster < volume_info.cluster_count + 2):
                 continue
 
             extension = filename_extension(entry.name)
@@ -1556,6 +1702,9 @@ class DiskScanner:
                 continue
 
             if entry.no_fat_chain:
+                available = (volume_info.cluster_count + 2 - entry.start_cluster) * volume_info.cluster_size
+                if entry.size > available:
+                    continue
                 clusters = exfat_contiguous_clusters(entry.start_cluster, entry.size, volume_info.cluster_size)
                 chain_source = 'nofatchain_contiguous'
             else:
@@ -1571,6 +1720,8 @@ class DiskScanner:
             extents: List[Extent] = []
             source_extents = []
             for cluster in clusters:
+                if not 2 <= cluster < volume_info.cluster_count + 2:
+                    break
                 length = min(volume_info.cluster_size, remaining)
                 if length <= 0:
                     break
@@ -1579,7 +1730,7 @@ class DiskScanner:
                 source_extents.append({'offset': offset, 'length': length})
                 remaining -= length
 
-            if not extents:
+            if not extents or remaining:
                 continue
 
             cluster_usage = None
@@ -1591,8 +1742,10 @@ class DiskScanner:
 
             is_fragmented = any(clusters[index] + 1 != clusters[index + 1] for index in range(len(clusters) - 1))
             validation = None
-            if not is_fragmented:
-                validation = self._validate_format(media_reader, extents[0].offset, entry.size, signature.extension)
+            if not is_fragmented and entry.valid_data_length:
+                validation = self._validate_format(
+                    media_reader, extents[0].offset, entry.valid_data_length, signature.extension,
+                )
 
             metadata = {
                 'original_path': entry.path,
@@ -1606,6 +1759,7 @@ class DiskScanner:
                 'no_fat_chain': entry.no_fat_chain,
                 'valid_data_length': entry.valid_data_length,
                 'secondary_count': entry.secondary_count,
+                'entry_checksum_valid': entry.checksum_valid,
                 'chain_source': chain_source,
                 'clusters': list(clusters),
                 'source_extents': source_extents,
@@ -1626,8 +1780,9 @@ class DiskScanner:
                 validation=validation,
                 base_confidence=0.86 if entry.is_deleted else 0.91,
                 has_filesystem_metadata=True,
-                has_complete_extents=bool(source_extents),
+                has_complete_extents=entry.checksum_valid,
                 cluster_free_ratio=cluster_free_ratio,
+                has_sparse_extents=entry.valid_data_length < entry.size,
                 extents=extents,
             )
             self.results.append(result)
@@ -1642,6 +1797,13 @@ class DiskScanner:
                     0,
                     f"Lendo diretorios exFAT... {scanned_entries} entradas analisadas • {self.stats['files_found']} encontrados",
                 )
+
+        if include_raw_fragments and allocation_bitmap and not self.was_stopped():
+            self._append_raw_fragments(
+                media_reader, volume_info.cluster_size, volume_info.bytes_per_sector,
+                volume_info.cluster_heap_byte_offset, volume_info.cluster_count,
+                lambda number: allocation_bitmap.is_allocated(number + 2) is False, progress_callback,
+            )
 
         if progress_callback:
             progress_callback(
@@ -2088,6 +2250,7 @@ def get_available_drives() -> List[Dict]:
                     'device': partition.device,
                     'mountpoint': partition.mountpoint,
                     'scan_target': partition.device if os.name == 'nt' else partition.mountpoint,
+                    'raw_device': os.name == 'nt',
                     'fstype': partition.fstype,
                     'opts': partition.opts,
                     'total': usage.total,
@@ -2101,6 +2264,7 @@ def get_available_drives() -> List[Dict]:
                     'device': partition.device,
                     'mountpoint': partition.mountpoint,
                     'scan_target': partition.device if os.name == 'nt' else partition.mountpoint,
+                    'raw_device': os.name == 'nt',
                     'fstype': partition.fstype,
                     'opts': partition.opts,
                     'total': 0,
@@ -2126,6 +2290,7 @@ def get_available_drives() -> List[Dict]:
                         'device': drive_path,
                         'mountpoint': drive_path,
                         'scan_target': drive_path,
+                        'raw_device': True,
                         'fstype': 'unknown',
                         'opts': '',
                         'total': 0,
@@ -2136,6 +2301,19 @@ def get_available_drives() -> List[Dict]:
                     })
                 bitmask >>= 1
     
+    drives.extend({
+        'device': disk.path,
+        'scan_target': disk.path,
+        'mountpoint': '',
+        'label': disk.label,
+        'fstype': None,
+        'raw_device': True,
+        'total': disk.size,
+        'used': None,
+        'free': None,
+        'percent': None,
+        'is_system': False,
+    } for disk in available_native_disks())
     return drives
 
 

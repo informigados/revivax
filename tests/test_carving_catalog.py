@@ -11,7 +11,7 @@ import pytest
 from core.carver import FileCarver
 from core.formats import ZIPOpenXMLParser
 from core.io import BytesMediaReader
-from core.scanner import DiskScanner, ScanMode, ScanResult
+from core.scanner import DiskScanner, SIGNATURE_CATALOG, ScanMode, ScanResult
 
 
 def make_zip(entries, comment=b""):
@@ -21,6 +21,26 @@ def make_zip(entries, comment=b""):
             archive.writestr(name, data)
         archive.comment = comment
     return output.getvalue()
+
+
+def test_pronom_header_identifies_file_without_guessing_a_raw_boundary(tmp_path):
+    folder = tmp_path / "known-boundary"
+    folder.mkdir()
+    content = b"[ARCEXPLORER]\r\n" + b"sample content"
+    (folder / "renamed.dat").write_bytes(content)
+    scanner = DiskScanner()
+    result, = scanner.scan_drive(str(folder), ScanMode.QUICK, ["aep"])
+    assert result.extension == "aep" and result.signature_matched == "pronom:fixed-header"
+    assert result.size == len(content)
+    raw = tmp_path / "raw.img"
+    raw.write_bytes(bytes(512) + content)
+    assert scanner.scan_drive(str(raw), ScanMode.DEEP, ["aep"]) == []
+    patterns = {(item.offset, magic) for item in SIGNATURE_CATALOG.all() for magic in item.signatures}
+    patterns.update(
+        (offset, magic) for offset, groups in SIGNATURE_CATALOG.identification.items()
+        for rules in groups.values() for magic, _ in rules
+    )
+    assert len(patterns) >= 500
 
 
 def make_riff(kind, chunks):

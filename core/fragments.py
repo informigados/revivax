@@ -1,4 +1,4 @@
-"""Bounded structural reconstruction across one aligned physical gap."""
+"""Bounded structural reconstruction across aligned physical gaps."""
 
 import io
 import math
@@ -31,16 +31,17 @@ class Fragment:
     probable_type: str
     gap_bytes: int
     structural_score: float
+    gap_occupied: bool = False
 
     def to_metadata(self):
         return asdict(self)
 
 
-def _fragment(offset, data, gap, score, extension="png"):
+def _fragment(offset, data, gap, score, extension="png", occupied=False):
     sample = data[:4096]
     entropy = -sum((count / len(sample)) * math.log2(count / len(sample))
                    for count in Counter(sample).values())
-    return Fragment(offset, len(data), round(entropy, 4), extension, gap, score)
+    return Fragment(offset, len(data), round(entropy, 4), extension, gap, score, occupied)
 
 
 def _rank(candidates):
@@ -115,9 +116,7 @@ def _inside_idat_gaps(data, chunk_start, sector_size):
                 yield split, gap
 
 
-def _verify_hypothesis(data, split, gap, limit):
-    suffix_at = split + gap
-    joined = data[:split] + data[suffix_at:]
+def _verified_png_size(joined, limit):
     chunks = list(_chunks(joined, len(PNG_SIGNATURE)))
     if not chunks or chunks[-1][0] != b"IEND" or chunks[-1][2] - chunks[-1][1] != 12:
         return None
@@ -131,16 +130,64 @@ def _verify_hypothesis(data, split, gap, limit):
     if not _png_stream_complete(_idat_parts(joined, chunks), limit):
         return None
     if image_decodes(joined[:end], "PNG"):
-        return data[suffix_at:end + gap]
+        return end
     return None
+
+
+def _png_continuations(data, split, sector):
+    if split % sector:
+        return
+    stop = min(len(data), split + MAX_GAP_SECTORS * sector + 8)
+    cursor = split
+    occupied = False
+    if data[split:split + 4] == b"PK\x03\x04":
+        # A directory and per-entry CRCs establish the foreign ZIP boundary.
+        parsed = _verified_end("zip", data[split:stop])
+        if parsed:
+            end = split + parsed.size_estimate
+            cursor = ((end + sector - 1) // sector) * sector
+            if any(data[end:cursor]):
+                return
+            occupied = True
+    zero = bytes(sector)
+    while cursor + 8 <= stop:
+        if cursor > split and data[cursor + 4:cursor + 8] == b"IDAT":
+            yield split, cursor - split, occupied
+            return
+        if not data.startswith(zero, cursor):
+            return
+        cursor += sector
+
+
+def _png_candidate(data, offset, skips, sector, limit):
+    last_end = 0
+    regions = []
+    for split, gap, _ in skips:
+        regions.append((last_end, split))
+        last_end = split + gap
+    regions.append((last_end, len(data)))
+    assembled = b"".join(data[start:end] for start, end in regions)
+    length = _verified_png_size(assembled, limit)
+    retained_prefix = sum(end - start for start, end in regions[:-1])
+    if not length or length <= retained_prefix:
+        return None
+    regions[-1] = (last_end, last_end + length - retained_prefix)
+    distance = sum(gap for _, gap, _ in skips)
+    penalty = 0.05 * (len(skips) - 1) + 0.08 * sum(occupied for _, _, occupied in skips)
+    score = round(0.9 - penalty - 0.2 * distance / (MAX_GAP_SECTORS * sector), 4)
+    preceding = [(0, 0, False), *skips]
+    return tuple(
+        _fragment(offset + start, data[start:end], gap, score, occupied=occupied)
+        for (start, end), (_, gap, occupied) in zip(regions, preceding)
+    )
 
 
 def reconstruct_png(reader, offset, sector_size):
     """Return the best supported hypothesis and its alternate extent evidence."""
     if sector_size <= 0 or offset % sector_size:
         return None
-    # In raw mode there is no trustworthy allocation map. Only zero-filled gaps
-    # are eligible, and a split must occur inside the same zlib image stream.
+    # A split must occur inside the same compressed pixel stream. An occupied
+    # gap is eligible only if it contains a separately verified ZIP archive.
     prefix_probe = reader.read_at(offset, min(MAX_PNG_BYTES, reader.size - offset))
     if not prefix_probe.startswith(PNG_SIGNATURE):
         return None
@@ -155,24 +202,21 @@ def reconstruct_png(reader, offset, sector_size):
     prefix_parts = _idat_parts(prefix_probe, chunks)
     if _png_stream_complete(prefix_parts, limit) is not False:
         return None
-    gaps = list(_inside_idat_gaps(prefix_probe, split, sector_size))
-    if prefix_parts and split % sector_size == 0:
-        zero = bytes(sector_size)
-        for gap in range(sector_size, (MAX_GAP_SECTORS + 1) * sector_size, sector_size):
-            if not prefix_probe.startswith(zero, split + gap - sector_size):
-                break
-            if prefix_probe[split + gap + 4:split + gap + 8] == b"IDAT":
-                gaps.append((split, gap))
+    inside = [(start, gap, False) for start, gap in _inside_idat_gaps(prefix_probe, split, sector_size)]
+    between = list(_png_continuations(prefix_probe, split, sector_size)) if prefix_parts else []
+    hypotheses = [(choice,) for choice in inside + between]
+    for first in between:
+        resume = first[0] + first[1]
+        continuation = list(_chunks(prefix_probe, resume))
+        if continuation and continuation[-1][0] == b"IDAT":
+            hypotheses.extend((first, second) for second in
+                              _png_continuations(prefix_probe, continuation[-1][2], sector_size))
 
     candidates = []
-    for split, gap in gaps:
-        suffix = _verify_hypothesis(prefix_probe, split, gap, limit)
-        if suffix:
-            score = round(0.9 - 0.2 * gap / (MAX_GAP_SECTORS * sector_size), 4)
-            candidates.append((
-                _fragment(offset, prefix_probe[:split], 0, 1.0),
-                _fragment(offset + split + gap, suffix, gap, score),
-            ))
+    for skips in hypotheses:
+        candidate = _png_candidate(prefix_probe, offset, skips, sector_size, limit)
+        if candidate:
+            candidates.append(candidate)
     return _rank(candidates)
 
 

@@ -181,38 +181,20 @@ class SMARTMonitor:
     
     def __init__(self):
         self.smartctl_path = self._find_smartctl()
-        self._cache: Dict[str, Tuple[SMARTInfo, datetime]] = {}
+        self._cache: Dict[Tuple[str, str], Tuple[SMARTInfo, datetime]] = {}
         self._cache_ttl = 60  # segundos
     
     def _find_smartctl(self) -> Optional[str]:
-        """
-        Localiza o smartctl disponível, priorizando:
-        1. tools/smartctl.exe  (portátil local, já baixado)
-        2. PATH do sistema     (instalação manual)
-        3. Program Files       (instalador padrão Windows)
-        4. Download automático do GitHub Releases (primeira execução)
-        """
-        try:
-            from core.smartctl_setup import ensure_smartctl
-            path = ensure_smartctl()
-            if path:
-                return path
-        except Exception as exc:
-            logger.debug("ensure_smartctl falhou: %s — tentando fallback.", exc)
+        from .smartctl_setup import ensure_smartctl
 
-        # Fallback Linux / macOS (sem download automático)
-        if os.name != 'nt':
-            import shutil
-            for candidate in ('/usr/sbin/smartctl', '/usr/bin/smartctl',
-                              '/sbin/smartctl', 'smartctl'):
-                if shutil.which(candidate) or self._command_exists(candidate):
-                    return candidate
+        return ensure_smartctl()
 
-        logger.warning(
-            "smartctl não encontrado. SMART usará apenas PowerShell (Windows). "
-            "Para dados completos, instale o smartmontools: https://www.smartmontools.org/"
-        )
-        return None
+    def _smartctl_command(self, *arguments):
+        from .smartctl_setup import bundled_database
+
+        database = bundled_database(self.smartctl_path)
+        options = ['-B', database] if database else []
+        return [self.smartctl_path, *options, *arguments]
 
     @staticmethod
     def _has_parseable_smart_output(output: Optional[str]) -> bool:
@@ -222,18 +204,6 @@ class SMARTMonitor:
     def _has_fatal_smartctl_status(status: int) -> bool:
         """Retorna True quando o smartctl falhou antes de entregar saída confiável."""
         return bool(status & SMARTCTL_FATAL_STATUS_MASK)
-    
-    def _command_exists(self, cmd: str) -> bool:
-        """Verifica se comando existe"""
-        try:
-            subprocess.run([cmd, '--version'], 
-                         capture_output=True, 
-                         check=False,
-                         creationflags=CREATE_NO_WINDOW,
-                         timeout=5)
-            return True
-        except Exception:
-            return False
     
     def is_available(self) -> bool:
         """Verifica se SMART está disponível (via smartctl ou fallback nativo WMI do Windows)"""
@@ -246,7 +216,7 @@ class SMARTMonitor:
         Returns:
             Lista de discos encontrados
         """
-        if not self.is_available():
+        if not self.smartctl_path:
             logger.error("smartctl não disponível")
             return []
         
@@ -255,7 +225,7 @@ class SMARTMonitor:
         try:
             # Executa smartctl --scan
             result = subprocess.run(
-                [self.smartctl_path, '--scan'],
+                self._smartctl_command('--scan-open'),
                 capture_output=True,
                 text=True,
                 creationflags=CREATE_NO_WINDOW,
@@ -275,7 +245,7 @@ class SMARTMonitor:
                 parts = line.split()
                 if parts:
                     device = parts[0]
-                    drive_type = parts[1] if len(parts) > 1 else 'auto'
+                    drive_type = parts[2] if len(parts) > 2 and parts[1] == '-d' else 'auto'
                     
                     drives.append({
                         'device': device,
@@ -325,7 +295,7 @@ class SMARTMonitor:
         
         return drives
     
-    def get_smart_info(self, device: str, use_cache: bool = True) -> Optional[SMARTInfo]:
+    def get_smart_info(self, device: str, use_cache: bool = True, drive_type: str = 'auto') -> Optional[SMARTInfo]:
         """
         Obtém informações SMART de um disco
         
@@ -336,19 +306,20 @@ class SMARTMonitor:
         Returns:
             SMARTInfo ou None
         """
-        if not self.is_available():
+        if not self.smartctl_path:
             return None
-        
+        key = (device, drive_type)
+        transport = ['-d', drive_type] if drive_type != 'auto' else []
         # Verifica cache
-        if use_cache and device in self._cache:
-            info, timestamp = self._cache[device]
+        if use_cache and key in self._cache:
+            info, timestamp = self._cache[key]
             if (datetime.now() - timestamp).total_seconds() < self._cache_ttl:
                 return info
         
         try:
             # Executa smartctl -a
             result = subprocess.run(
-                [self.smartctl_path, '-a', device],
+                self._smartctl_command('-a', *transport, device),
                 capture_output=True,
                 text=True,
                 creationflags=CREATE_NO_WINDOW,
@@ -363,7 +334,7 @@ class SMARTMonitor:
             info = self._parse_smart_output(result.stdout, device)
             
             # Atualiza cache
-            self._cache[device] = (info, datetime.now())
+            self._cache[key] = (info, datetime.now())
             
             return info
             
@@ -559,7 +530,7 @@ class SMARTMonitor:
         details: Dict[str, SMARTInfo] = {}
         try:
             result = subprocess.run(
-                [self.smartctl_path, '--scan-open'],
+                self._smartctl_command('--scan-open'),
                 capture_output=True,
                 text=True,
                 creationflags=CREATE_NO_WINDOW,
@@ -610,7 +581,7 @@ class SMARTMonitor:
         
         try:
             result = subprocess.run(
-                [self.smartctl_path, '-t', test_type, device],
+                self._smartctl_command('-t', test_type, device),
                 capture_output=True,
                 text=True,
                 creationflags=CREATE_NO_WINDOW,
@@ -639,7 +610,7 @@ class SMARTMonitor:
         results = []
         
         for drive in drives:
-            info = self.get_smart_info(drive['device'])
+            info = self.get_smart_info(drive['device'], drive_type=drive['type'])
             if info:
                 results.append(info.to_dict())
             else:

@@ -26,11 +26,19 @@ class FileSignature:
     metadata_family: str | None = None
     text: bool = False
     basenames: list[str] = field(default_factory=list)
+    identify_header: bool = False
+
+
+def _category_for_mime(mime_type):
+    kind = mime_type.split("/", 1)[0]
+    return {"text": "document", "image": "image", "audio": "audio", "video": "video"}.get(kind, "other")
 
 
 @dataclass
 class SignatureCatalog:
     signatures: list[FileSignature]
+    identification: dict = field(default_factory=dict)
+    identification_span: int = 0
 
     @classmethod
     def from_signatures(cls, signatures: Iterable[FileSignature]) -> SignatureCatalog:
@@ -59,7 +67,41 @@ class SignatureCatalog:
             family = signature.alias_for or signature.container
             if family and (family not in by_extension or not by_extension[family].signatures):
                 raise ValueError(f"Unrecognized signature family: {family}")
-        return cls(signatures)
+        snapshot = json.loads(path.with_name("pronom.json").read_text(encoding="utf-8"))
+        by_offset = {}
+        span = 0
+        for item in snapshot["formats"]:
+            extension = item["extension"]
+            signature = by_extension.get(extension)
+            if signature is None:
+                signature = FileSignature(**item, signatures=[], category=_category_for_mime(item["mime_type"]))
+                by_extension[extension] = signature
+                signatures.append(signature)
+            signature.identify_header = True
+        for offset, literal, extensions in snapshot["rules"]:
+            magic = bytes.fromhex(literal)
+            span = max(span, offset + len(magic))
+            rules = by_offset.setdefault(offset, {}).setdefault(magic[:2], [])
+            rules.append((magic, tuple(by_extension[ext] for ext in extensions)))
+        return cls(signatures, by_offset, span)
+
+    def identify_file_header(self, header: bytes, preferred: str = "") -> FileSignature | None:
+        """Use the strongest exact header and require a unique result or name match."""
+        matches = {}
+        longest = 0
+        for offset, index in self.identification.items():
+            for magic, choices in index.get(header[offset:offset + 2], ()):
+                if len(magic) < longest or not header.startswith(magic, offset):
+                    continue
+                if len(magic) > longest:
+                    longest = len(magic)
+                    matches.clear()
+                matches.update((item.extension, item) for item in choices)
+        if preferred in matches:
+            return matches[preferred]
+        if len(matches) == 1:
+            return next(iter(matches.values()))
+        return None
 
     def all(self) -> list[FileSignature]:
         return list(self.signatures)

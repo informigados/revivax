@@ -45,10 +45,49 @@ jobs:
             requirements.txt
             requirements-dev.txt
       - run: python -m pip install -r requirements-dev.txt
+      - name: Prepare bundled smartctl
+        run: python scripts/prepare_smartctl.py
       - name: Validate release tag
         if: github.ref_type == 'tag'
         run: python -c "import os; from core import __version__; assert os.environ['GITHUB_REF_NAME'] == 'v' + __version__"
       - run: python -m pytest -q
+      - name: Check an ext4 image created by the native Linux formatter
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          image="$RUNNER_TEMP/revivax-ext4-test.img"
+          mkdir -p "$RUNNER_TEMP/revivax-ext4-root"
+          printf '%s\n' 'RevivaX ext4 fixture' > "$RUNNER_TEMP/revivax-ext4-root/sample.txt"
+          truncate -s 32M "$image"
+          mkfs.ext4 -F -q -d "$RUNNER_TEMP/revivax-ext4-root" "$image"
+          REVIVAX_MKFS_EXT4_TEST_IMAGE="$image" python -m pytest -q tests/test_ext4.py -k native_mkfs
+      - name: Exercise native disk reads on disposable media
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          image="$RUNNER_TEMP/revivax-native.img"
+          python - "$image" <<'PY'
+          import io
+          from pathlib import Path
+          import sys
+          import zipfile
+          fixture = io.BytesIO()
+          with zipfile.ZipFile(fixture, "w") as archive:
+              archive.writestr("fixture.txt", b"RevivaX native disk test")
+          Path(sys.argv[1]).write_bytes((bytes(512) + fixture.getvalue()).ljust(1024 * 1024, b"\0"))
+          PY
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            device="$(hdiutil attach -readonly -nomount -imagekey diskimage-class=CRawDiskImage "$image" | awk '$1 ~ /^\/dev\/disk[0-9]+$/ && !disk {disk=$1} END {print disk}')"
+            [[ "$device" =~ ^/dev/disk[0-9]+$ ]]
+            trap 'hdiutil detach "$device"' EXIT
+          else
+            device="$(sudo losetup --find --show --read-only "$image")"
+            [[ "$device" =~ ^/dev/loop[0-9]+$ ]]
+            trap 'sudo losetup --detach "$device"' EXIT
+          fi
+          sudo env PYTHONDONTWRITEBYTECODE=1 LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
+            REVIVAX_NATIVE_TEST_DISK="$device" REVIVAX_NATIVE_TEST_IMAGE="$image" \
+            "$(command -v python)" -m pytest -q -p no:cacheprovider tests/test_platform_runtime.py -k native_device_fixture
       - run: python -m PyInstaller --noconfirm RevivaX.spec
       - name: Build Windows installer
         if: runner.os == 'Windows'
@@ -60,6 +99,9 @@ jobs:
           if (-not (Test-Path 'dist/release/RevivaX-Setup.exe' -PathType Leaf)) {
             throw 'Installer is missing from dist/release'
           }
+          $env:REVIVAX_TEST_EXECUTABLE = (Resolve-Path 'dist/RevivaX/RevivaX.exe').Path
+          python -m pytest -q tests/test_platform_runtime.py -k packaged
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package and test Linux or macOS archive
         if: runner.os != 'Windows'
         shell: bash
@@ -67,13 +109,20 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           mkdir -p dist/release
-          cp LICENSE dist/RevivaX/
           version="$(python -c 'from core import __version__; print(__version__)')"
           archive="dist/release/RevivaX-${version}-${PLATFORM}.tar.gz"
-          COPYFILE_DISABLE=1 tar -C dist -czf "$archive" RevivaX
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            bundle=RevivaX.app
+            executable="RevivaX.app/Contents/MacOS/RevivaX"
+          else
+            bundle=RevivaX
+            executable=RevivaX/RevivaX
+          fi
+          cp LICENSE dist/LICENSE
+          COPYFILE_DISABLE=1 tar -C dist -czf "$archive" "$bundle" LICENSE
           test_dir="$(mktemp -d)"
           tar -xzf "$archive" -C "$test_dir"
-          REVIVAX_TEST_EXECUTABLE="$test_dir/RevivaX/RevivaX" python -m pytest -q tests/test_platform_runtime.py
+          REVIVAX_TEST_EXECUTABLE="$test_dir/$executable" python -m pytest -q tests/test_platform_runtime.py
       - uses: actions/upload-artifact@v6
         with:
           name: revivax-${{ matrix.platform }}

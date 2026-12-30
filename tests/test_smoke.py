@@ -17,12 +17,14 @@ from pathlib import Path
 import pytest
 
 import core.smartctl_setup as smartctl_setup
+from scripts.prepare_smartctl import verify_sha256
 from core.carver import FileCarver
 from core.formats import JPEGParser, MP3Parser, MP4MOVParser, PDFParser, PNGParser, SQLiteParser, WAVParser, ZIPOpenXMLParser
-from core.exfat import parse_boot_sector as parse_exfat_boot_sector
+from core.exfat import entry_set_checksum, parse_boot_sector as parse_exfat_boot_sector
 from core.fat32 import parse_boot_sector as parse_fat32_boot_sector
 from core.io import BytesMediaReader
-from core.io.imaging import ForensicImager
+from core.io.imaging import ForensicImager, ImageControl
+from core.io.partitions import read_partition_table
 from core.ntfs import parse_boot_sector, parse_file_record, parse_usn_journal
 import core.recovery as recovery_module
 from core.scanner import DiskScanner, FILE_SIGNATURES, ScanMode, ScanResult
@@ -774,6 +776,41 @@ def test_exfat_boot_sector_and_deleted_file_scan(tmp_path):
     assert result.metadata["recoverability"]["components"]["cluster_bitmap"] == 10
 
 
+def test_exfat_nested_deleted_entry_recovers_only_initialized_bytes(tmp_path):
+    path = tmp_path / "nested-exfat.img"
+    fixture = _build_exfat_deleted_png_image(path)
+    image = bytearray(path.read_bytes())
+    root = 1024
+    slot = root + 32
+    original = image[slot:slot + 96]
+    struct.pack_into("<Q", original, 32 + 24, len(PNG_DATA) + 32)
+    contents = fixture["data_offset"]
+    image[contents + len(PNG_DATA):contents + len(PNG_DATA) + 32] = b"X" * 32
+    child_cluster = 5
+    child_offset = root + (child_cluster - 2) * 512
+    image[child_offset:child_offset + len(original)] = original
+    folder = bytearray(96)
+    folder[0:2] = b"\x85\x02"
+    struct.pack_into("<H", folder, 4, 0x10)
+    folder[32:36] = b"\xc0\x03\x00\x03"
+    struct.pack_into("<Q", folder, 32 + 8, 512)
+    struct.pack_into("<I", folder, 32 + 20, child_cluster)
+    struct.pack_into("<Q", folder, 32 + 24, 512)
+    folder[64] = 0xc1
+    folder[66:72] = "sub".encode("utf-16le")
+    struct.pack_into("<H", folder, 2, entry_set_checksum(folder))
+    image[slot:slot + len(folder)] = folder
+    image[root + 512] |= 1 << (child_cluster - 2)
+    path.write_bytes(image)
+
+    row, = DiskScanner().scan_drive(str(path), ScanMode.DEEP, ["png"])
+    assert row.metadata["original_path"] == "sub/deleted.png"
+    assert row.metadata["valid_data_length"] == len(PNG_DATA)
+    recovered = FileCarver(str(tmp_path / "out")).carve_file(str(path), row)
+    assert recovered.success
+    assert Path(recovered.recovered_path).read_bytes() == PNG_DATA + bytes(32)
+
+
 def test_carver_recovers_exfat_deleted_file_from_source_extents(tmp_path):
     image_path = tmp_path / "exfat-carve.img"
     fixture = _build_exfat_deleted_png_image(image_path)
@@ -1113,6 +1150,123 @@ def test_deep_ntfs_volume_image_recovers_resident_files_outside_catalog(tmp_path
     assert Path(carved.recovered_path).read_bytes() == text
     assert image_path.read_bytes() == original
     assert scanner.scan_drive(str(image_path), ScanMode.DEEP, ["zip"]) == []
+
+
+def test_mbr_disk_image_rebases_ntfs_runs_and_fat32_extents(tmp_path):
+    ntfs = tmp_path / "ntfs.img"
+    _build_ntfs_image(ntfs, mount_cluster_runs=[(40, 1)])
+    with ntfs.open("r+b") as image:
+        image.seek(40 * 512)
+        image.write(PNG_DATA)
+    fat = tmp_path / "fat.img"
+    _build_fat32_deleted_png_image(fat)
+    boot = bytearray(512)
+    ntfs_lba, fat_lba = 63, 2048
+    for entry, partition_type, lba, data in (
+        (446, 0x07, ntfs_lba, ntfs.read_bytes()),
+        (462, 0x0c, fat_lba, fat.read_bytes()),
+    ):
+        boot[entry + 4] = partition_type
+        struct.pack_into("<II", boot, entry + 8, lba, len(data) // 512)
+    boot[510:512] = b"\x55\xaa"
+    source = tmp_path / "disk.img"
+    image = bytearray(fat_lba * 512 + fat.stat().st_size)
+    image[:512] = boot
+    image[ntfs_lba * 512:ntfs_lba * 512 + ntfs.stat().st_size] = ntfs.read_bytes()
+    image[fat_lba * 512:] = fat.read_bytes()
+    source.write_bytes(image)
+
+    scanner = DiskScanner()
+    rows = scanner.scan_drive(str(source), ScanMode.DEEP, ["png"])
+    assert [part["filesystem"] for part in scanner.get_last_scan_context()["partitions"]] == ["NTFS", "FAT32"]
+    assert [row.metadata["partition_offset"] for row in rows] == [ntfs_lba * 512, fat_lba * 512]
+    assert rows[0].offset == (ntfs_lba + 40) * 512
+    recovered = FileCarver(str(tmp_path / "out")).carve_multiple(str(source), rows)
+    assert len(recovered) == 2
+    assert all(row.success and Path(row.recovered_path).read_bytes() == PNG_DATA for row in recovered)
+    assert source.read_bytes() == image
+
+
+def test_fat32_recovers_from_a_valid_mirror_when_the_first_copy_is_damaged(tmp_path):
+    volume = tmp_path / "mirrored-fat.img"
+    fixture = _build_fat32_deleted_png_image(volume)
+    original = volume.read_bytes()
+    boot = bytearray(original[:512])
+    boot[16] = 2
+    struct.pack_into("<I", boot, 32, len(original) // 512 + 1)
+    volume.write_bytes(boot + bytes(512) + original[512:])
+    row, = DiskScanner().scan_drive(str(volume), ScanMode.DEEP, ["png"])
+    assert row.metadata["fat_copy"] == 1
+    assert row.offset == fixture["data_offset"] + 512
+    recovered = FileCarver(str(tmp_path / "out")).carve_file(str(volume), row)
+    assert recovered.success
+    assert Path(recovered.recovered_path).read_bytes() == PNG_DATA
+
+
+def test_ntfs_carver_never_copies_uninitialized_on_disk_bytes(tmp_path):
+    path = tmp_path / "ntfs-source.img"
+    path.write_bytes(bytes(512) + b"body" + b"X" * 508)
+    row = ScanResult(
+        offset=512, size=12, file_type="Text", extension="txt",
+        confidence=0.9, signature_matched="ntfs:mft",
+        metadata={
+            "source_device": str(path), "cluster_size": 512, "ntfs_sizes": {"initialized": 4},
+            "data_runs": [{"lcn": 1, "length_clusters": 1}],
+        },
+    )
+    output = FileCarver(str(tmp_path / "out")).carve_file(str(path), row)
+    assert output.success
+    assert Path(output.recovered_path).read_bytes() == b"body" + bytes(8)
+
+
+def test_gpt_4k_discovers_partition_using_crc_valid_backup(tmp_path):
+    sector, sectors = 4096, 20
+    disk = bytearray(sector * sectors)
+    disk[450] = 0xEE
+    struct.pack_into("<II", disk, 454, 1, sectors - 1)
+    disk[510:512] = b"\x55\xaa"
+    entries = bytearray(128)
+    entries[0] = 1
+    struct.pack_into("<QQ", entries, 32, 4, 7)
+    for lba, other, table in ((1, 19, 2), (19, 1, 18)):
+        beginning = lba * sector
+        disk[beginning:beginning + 8] = b"EFI PART"
+        struct.pack_into("<III", disk, beginning + 8, 0x10000, 92, 0)
+        struct.pack_into("<QQQQ", disk, beginning + 24, lba, other, 3, 17)
+        struct.pack_into("<QIII", disk, beginning + 72, table, 1, 128, zlib.crc32(entries))
+        struct.pack_into("<I", disk, beginning + 16, zlib.crc32(disk[beginning:beginning + 92]))
+        disk[table * sector:table * sector + len(entries)] = entries
+    disk[sector + 16] ^= 1
+    disk[4 * sector:4 * sector + len(VALID_PNG_DATA)] = VALID_PNG_DATA
+    source = tmp_path / "gpt.img"
+    source.write_bytes(disk)
+    partitions, alignment = read_partition_table(BytesMediaReader(disk))
+    assert alignment == sector
+    assert [(p.offset, p.size, p.scheme) for p in partitions] == [(4 * sector, 4 * sector, "GPT")]
+    row, = DiskScanner().scan_drive(str(source), ScanMode.DEEP, ["png"])
+    assert row.offset == 4 * sector
+    assert row.metadata["partition_scheme"] == "GPT"
+
+
+def test_cancelled_image_keeps_verified_checkpoint_and_resumes(tmp_path):
+    source = tmp_path / "sample.img"
+    data = b"abcde" * 2048
+    source.write_bytes(data)
+    destination = tmp_path / "copy.img"
+    control = ImageControl()
+    imager = ForensicImager(block_size=1024)
+
+    def stop_after_first(*_args):
+        control.pause()
+        control.stop()
+
+    partial = imager.create_image(str(source), destination, control=control, progress_callback=stop_after_first)
+    assert not partial.completed
+    assert partial.bytes_copied == 1024
+    assert partial.prefix_sha256 == hashlib.sha256(data[:1024]).hexdigest()
+    finished = imager.create_image(str(source), destination)
+    assert finished.completed and finished.resumed
+    assert destination.read_bytes() == data and source.read_bytes() == data
 
 
 def test_deep_ntfs_folder_scan_scores_cluster_bitmap_evidence(tmp_path):
@@ -1691,13 +1845,64 @@ def test_log_delete_rejects_path_traversal(tmp_path, monkeypatch):
     assert payload["success"] is False
 
 
+def test_log_pagination_reads_older_files_and_keeps_complete_entries(tmp_path, monkeypatch):
+    log_dir = tmp_path / 'logs'
+    log_dir.mkdir()
+    manager = recovery_module.RecoveryManager(output_dir=str(tmp_path / 'out'), logs_dir=str(log_dir))
+    monkeypatch.setattr(webapp, 'recovery_manager', manager)
+    monkeypatch.setattr(webapp, 'smart_monitor', _UnavailableSmartMonitor())
+    long_line = 'revisão' * 12000
+    for name in ('a', 'b', 'c', 'd', 'e'):
+        (log_dir / f'{name}.log').write_text(name, encoding='utf-8')
+    lines = [long_line, *(f'evento {index}' for index in range(54))]
+    (log_dir / 'f.log').write_bytes(('\r\n'.join(lines) + '\r\n').encode('utf-8-sig'))
+
+    with webapp.app.test_client() as client:
+        first = client.get('/api/logs?page=1').get_json()
+        assert first['page'] == 1
+        assert first['total'] == 60
+        assert first['logs'] == [{'filename': 'f.log', 'lines': lines[5:][::-1]}]
+
+        second = client.get('/api/logs?page=2').get_json()
+        assert second['logs'][0] == {'filename': 'f.log', 'lines': lines[:5][::-1]}
+        assert second['logs'][-1] == {'filename': 'a.log', 'lines': ['a']}
+        assert client.get('/api/logs?page=20').get_json() == second
+        assert 'content' in client.get('/api/logs').get_json()['logs'][0]
+
+
+def test_logs_attach_and_reveal_only_existing_managed_reports(tmp_path, monkeypatch):
+    log_dir = tmp_path / 'logs'
+    manager = recovery_module.RecoveryManager(output_dir=str(tmp_path / 'out'), logs_dir=str(log_dir))
+    monkeypatch.setattr(webapp, 'recovery_manager', manager)
+    monkeypatch.setattr(webapp, 'smart_monitor', _UnavailableSmartMonitor())
+    launches = []
+    monkeypatch.setattr(webapp.sp, 'Popen', lambda argv, **kwargs: launches.append(argv))
+    report = log_dir / 'job_20261230_123456_123456.json'
+    report.write_text('{}', encoding='utf-8')
+    outside = tmp_path / report.name
+    outside.write_text('{}', encoding='utf-8')
+    prefix = '2026-12-30 12:34:56,000 - core.recovery - INFO - Relatório salvo: '
+    (log_dir / 'zz.log').write_text(f'{prefix}{outside}\n{prefix}{report}\n', encoding='utf-8')
+
+    with webapp.app.test_client() as client:
+        entry = client.get('/api/logs?page=1').get_json()['logs'][0]
+        assert entry['reports'] == {'0': {'filename': report.name, 'path': str(report), 'folder': str(log_dir)}}
+        assert client.post('/api/logs/reveal', json={'filename': report.name}).status_code == 200
+        assert len(launches) == 1
+        assert launches[0][-1] in (str(report), str(log_dir))
+        assert client.post('/api/logs/reveal', json={'filename': str(outside)}).status_code == 400
+        report.unlink()
+        assert client.post('/api/logs/reveal', json={'filename': report.name}).status_code == 404
+        assert len(launches) == 1
+
+
 def test_smartctl_download_integrity_uses_digest(tmp_path):
     installer = tmp_path / "smartctl-installer.exe"
     installer.write_bytes(b"revivax-smartctl")
     expected = hashlib.sha256(installer.read_bytes()).hexdigest()
 
-    assert smartctl_setup._verify_download_integrity(installer, f"sha256:{expected}") is True
-    assert smartctl_setup._verify_download_integrity(installer, "sha256:deadbeef") is False
+    assert verify_sha256(installer, expected) is True
+    assert verify_sha256(installer, "deadbeef") is False
 
 
 def test_smartctl_prefers_bundled_binary(tmp_path, monkeypatch):
@@ -1774,21 +1979,29 @@ def test_scan_stop_preserves_state_during_worker_shutdown(tmp_path, monkeypatch)
     monkeypatch.setattr(webapp, "smart_monitor", _UnavailableSmartMonitor())
     source = tmp_path / "source"
     source.mkdir()
+    (source / 'detected.txt').write_text('Recovered before cancellation', encoding='utf-8')
+    (source / 'extra.txt').write_text('Another file', encoding='utf-8')
     started = threading.Event()
     finish = threading.Event()
-    scan = manager.scanner.scan_drive
+    checkpoint = manager.scanner._check_pause
 
-    def delayed_scan(*args, **kwargs):
-        started.set()
-        assert finish.wait(5)
-        return scan(*args, **kwargs)
+    def delayed_checkpoint():
+        if len(manager.scanner.results) == 1:
+            started.set()
+            assert finish.wait(5)
+        checkpoint()
 
-    monkeypatch.setattr(manager.scanner, "scan_drive", delayed_scan)
+    monkeypatch.setattr(manager.scanner, '_check_pause', delayed_checkpoint)
     with webapp.app.test_client() as client:
         try:
-            assert client.post("/api/scan/start", json={"drive": str(source)}).status_code == 200
+            start = client.post('/api/scan/start', json={'drive': str(source)})
+            assert start.status_code == 200
+            job_id = start.get_json()['job_id']
             assert started.wait(5)
-            assert client.post("/api/scan/stop").status_code == 200
+            assert client.post('/api/scan/pause').get_json()['progress']['status'] == 'paused'
+            assert client.post('/api/scan/resume').get_json()['progress']['status'] == 'scanning'
+            assert client.post('/api/scan/pause').get_json()['progress']['status'] == 'paused'
+            assert client.post('/api/scan/stop').get_json()['progress']['status'] == 'stopping'
             assert client.post("/api/scan/reset").status_code == 409
             assert client.post("/api/scan/start", json={"drive": str(source)}).status_code == 409
         finally:
@@ -1796,8 +2009,14 @@ def test_scan_stop_preserves_state_during_worker_shutdown(tmp_path, monkeypatch)
             if webapp._operation_worker:
                 webapp._operation_worker.join(5)
 
-        assert client.get("/api/scan/progress").get_json()["progress"]["status"] == "stopped"
+        progress = client.get('/api/scan/progress').get_json()['progress']
+        assert progress['status'] == 'stopped'
+        assert progress['files_found'] == 1
         assert manager.get_current_job().status == recovery_module.RecoveryStatus.CANCELLED
+        results = client.get(f'/api/scan/results?job_id={job_id}').get_json()
+        assert results['status'] == 'cancelled'
+        assert results['total'] == 1
+        assert len(results['results']) == 1
         assert client.post("/api/scan/reset").status_code == 200
 
 

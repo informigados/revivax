@@ -13,6 +13,8 @@ import pytest
 
 from core import __version__
 from core import runtime_paths
+from core.io import devices
+from core.scanner import DiskScanner, ScanMode
 from web.app import _normalize_scan_target_input
 
 
@@ -41,6 +43,71 @@ def test_posix_scan_accepts_mount_paths_and_rejects_named_pipes(tmp_path):
     os.mkfifo(fifo)
     with pytest.raises(ValueError):
         _normalize_scan_target_input(str(fifo))
+
+
+def test_linux_topology_follows_partition_and_device_mapper_backing(tmp_path):
+    first = tmp_path / "sda"
+    partition = first / "sda2"
+    second = tmp_path / "sdb"
+    mapper = tmp_path / "dm-0"
+    (first / "slaves").mkdir(parents=True)
+    (second / "slaves").mkdir(parents=True)
+    partition.mkdir()
+    (partition / "partition").write_text("2")
+    (mapper / "slaves").mkdir(parents=True)
+    if os.name == "nt":
+        # Windows often disallows unprivileged symlink creation. The partition
+        # normalization still verifies the common-disk identity.
+        assert devices._linux_backing_devices(partition) == {first}
+    else:
+        (mapper / "slaves" / "sda2").symlink_to(partition, target_is_directory=True)
+        (mapper / "slaves" / "sdb").symlink_to(second, target_is_directory=True)
+        assert devices._linux_backing_devices(mapper) == {first, second}
+
+
+def test_macos_apfs_snapshots_share_physical_stores(monkeypatch):
+    rows = {
+        "disk1s1s1": {"PartOfWhole": "disk1"},
+        "disk2s2": {"ParentWholeDisk": "disk2"},
+        "disk2": {"VirtualOrPhysical": "Physical"},
+        "disk3s2": {"ParentWholeDisk": "disk3"},
+        "disk3": {"VirtualOrPhysical": "Physical"},
+    }
+    monkeypatch.setattr(devices, "_diskutil", lambda *args: rows[args[-1]])
+    mapping = devices._mac_apfs_stores([{
+        "ContainerReference": "disk1",
+        "PhysicalStores": [{"DeviceIdentifier": "disk2s2"}, {"DeviceIdentifier": "disk3s2"}],
+        "Volumes": [{"DeviceIdentifier": "disk1s1"}],
+    }])
+    assert devices._mac_backing_devices("disk1s1s1", mapping) == {"disk2", "disk3"}
+    assert devices._mac_backing_devices("disk2s2", mapping) == {"disk2"}
+
+
+def test_native_write_destination_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.setattr(devices.sys, "platform", "linux")
+    disk = devices.NativeDisk("/dev/fake", 1024, 512, 17, "fixture")
+    monkeypatch.setattr(devices, "_linux_sysfs", lambda _id: Path("same-physical-disk"))
+    monkeypatch.setattr(devices, "_linux_backing_devices", lambda node: {node})
+    assert devices.destination_is_on_disk(disk, tmp_path / "new")
+
+    def inaccessible(_device_id):
+        raise FileNotFoundError("topology is unavailable")
+
+    monkeypatch.setattr(devices, "_linux_sysfs", inaccessible)
+    assert devices.destination_is_on_disk(disk, tmp_path / "new")
+
+
+@pytest.mark.skipif(not os.environ.get("REVIVAX_NATIVE_TEST_DISK"), reason="disposable POSIX disk fixture")
+def test_native_device_fixture():
+    source = os.environ["REVIVAX_NATIVE_TEST_DISK"]
+    data = Path(os.environ["REVIVAX_NATIVE_TEST_IMAGE"]).read_bytes()
+    disk = devices.native_disk(source)
+    assert disk and disk.size == len(data)
+    with devices.open_native_disk(disk)[0] as handle:
+        handle.seek(509)
+        assert handle.read(32) == data[509:541]
+    rows = DiskScanner().scan_drive(source, ScanMode.DEEP, ["zip"])
+    assert [(item.offset, item.extension) for item in rows] == [(512, "zip")]
 
 
 @pytest.mark.skipif(not os.environ.get("REVIVAX_TEST_EXECUTABLE"), reason="packaged smoke test")
@@ -88,6 +155,7 @@ def test_packaged_image_scan_and_repair(tmp_path):
     ) as process:
         try:
             wait_for(page_ready)
+            assert api("/api/smart/status")["engine"] == "bundled"
             scan = api("/api/scan/start", {"drive": str(image), "mode": "deep", "file_types": ["zip"]})
             job_id = scan["job_id"]
             wait_for(lambda: api("/api/scan/progress")["progress"]["status"] == "completed")
@@ -99,6 +167,15 @@ def test_packaged_image_scan_and_repair(tmp_path):
             assert Path(result["recovered_path"]).read_bytes() == image.read_bytes()
             with zipfile.ZipFile(result["repair"]["repaired_path"]) as archive:
                 assert archive.read("example.txt") == b"Recovery fixture"
+
+            samples = tmp_path / 'preview-samples'
+            samples.mkdir()
+            (samples / 'notes.txt').write_text('Read-only preview fixture', encoding='utf-8')
+            scan = api('/api/scan/start', {'drive': str(samples), 'file_types': ['txt']})
+            job_id = scan['job_id']
+            wait_for(lambda: api('/api/scan/progress')['progress']['status'] == 'completed')
+            preview = api('/api/scan/preview', {'job_id': job_id, 'index': 0})['preview']
+            assert preview == {'kind': 'text', 'text': 'Read-only preview fixture', 'truncated': False}
         finally:
             if process.poll() is None:
                 process.terminate()

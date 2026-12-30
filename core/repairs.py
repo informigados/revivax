@@ -11,7 +11,7 @@ from pathlib import Path
 from xml.parsers import expat
 
 from .formats import JPEGParser, MP4MOVParser, PDFParser, ZIPOpenXMLParser
-from .formats.pdf import classic_index_matches
+from .formats.pdf import classic_index_matches, stream_index_matches
 from .formats.zip_openxml import MAX_REPAIR_BYTES, ZIP_CENTRAL, ZIP_EOCD, ZIP_LOCAL, read_deflate_descriptor
 from .io import BytesMediaReader
 from .image_validation import image_decodes
@@ -261,14 +261,14 @@ def repair_recovered_file(path: Path, extension: str):
         operation = "rebuild_zip_directory"
         losses = ["central_directory_only_metadata"]
     else:
-        if not result.found_footer and classic_index_matches(data):
+        if not result.found_footer and (classic_index_matches(data) or result.details.get("has_xref_stream")):
             output = data.rstrip(b"\x00 \t\r\n") + b"\n%%EOF\n"
             operation = "restore_pdf_eof"
         else:
             output = _rebuild_pdf(data)
             operation = "rebuild_pdf_xref"
             losses = ["trailer_only_metadata"]
-        if output is not None and not classic_index_matches(output):
+        if output is not None and not (classic_index_matches(output) or stream_index_matches(output)):
             return None
 
     if output is not None:

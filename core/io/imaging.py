@@ -13,10 +13,13 @@ import json
 import os
 import tempfile
 import time
+from threading import Condition
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
+
+from .devices import destination_is_on_disk, native_disk, open_native_disk
 
 
 DEFAULT_IMAGE_BLOCK_SIZE = 4 * 1024 * 1024
@@ -24,6 +27,32 @@ DEFAULT_IMAGE_BLOCK_SIZE = 4 * 1024 * 1024
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+class ImageControl:
+    def __init__(self):
+        self._condition = Condition()
+        self._paused = False
+        self._stopped = False
+
+    def pause(self):
+        with self._condition:
+            self._paused = True
+
+    def resume(self):
+        with self._condition:
+            self._paused = False
+            self._condition.notify_all()
+
+    def stop(self):
+        with self._condition:
+            self._stopped = True
+            self._condition.notify_all()
+
+    def wait(self):
+        with self._condition:
+            self._condition.wait_for(lambda: not self._paused or self._stopped)
+            return not self._stopped
 
 
 @dataclass
@@ -134,6 +163,9 @@ class ForensicImager:
                     normalized = r"\\." + "\\" + normalized[:2]
                 return DiskScanner._open_windows_drive(normalized)
 
+        disk = native_disk(source)
+        if disk:
+            return open_native_disk(disk)
         if not os.path.isfile(source):
             raise ValueError("A origem da imagem deve ser um arquivo regular ou um volume compatível.")
         handle = open(source, "rb")
@@ -175,13 +207,17 @@ class ForensicImager:
         *,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         resume: bool = True,
+        control: ImageControl | None = None,
     ) -> ImageManifest:
         image = self._resolve_file_path(image_path)
         manifest_path = self.manifest_path_for(image)
         if self._same_regular_file(source, image) or self._same_regular_file(source, manifest_path):
             raise ValueError("source and image path must be different")
+        disk = native_disk(source)
+        if disk and destination_is_on_disk(disk, image.parent):
+            raise ValueError("destination must be on a verified separate disk")
 
-        source_handle, source_size = self._open_source(source)
+        source_handle, source_size = open_native_disk(disk) if disk else self._open_source(source)
         try:
             sector_size = getattr(source_handle, "revivax_sector_size", 1)
             block_size = max(sector_size, (self.block_size // sector_size) * sector_size)
@@ -239,6 +275,8 @@ class ForensicImager:
                 last_manifest_write = time.monotonic()
 
                 while copied < source_size:
+                    if control is not None and not control.wait():
+                        break
                     to_read = min(block_size, source_size - copied)
                     try:
                         source_handle.seek(copied)
@@ -268,6 +306,8 @@ class ForensicImager:
                         active_manifest.prefix_sha256 = digest.hexdigest()
                         self._write_manifest(active_manifest)
                         last_manifest_write = now
+                output.flush()
+                os.fsync(output.fileno())
 
             active_manifest.bytes_copied = min(active_manifest.bytes_copied, source_size)
             active_manifest.completed = active_manifest.bytes_copied == source_size

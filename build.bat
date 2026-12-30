@@ -22,7 +22,7 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-echo  [1/2] Preparando dependencias...
+echo  [1/3] Preparando dependencias...
 python -m pip install --disable-pip-version-check -r requirements-dev.txt
 if errorlevel 1 (
     echo  [ERRO] Falha ao preparar as dependencias.
@@ -30,7 +30,14 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo  [2/2] Compilando... (pode levar alguns minutos)
+echo  [2/3] Preparando o smartctl...
+python scripts\prepare_smartctl.py
+if errorlevel 1 (
+    if not defined NO_PAUSE pause
+    exit /b 1
+)
+
+echo  [3/3] Compilando... (pode levar alguns minutos)
 echo.
 
 :: ── PyInstaller: empacota usando a spec oficial ───────────────────
@@ -46,8 +53,7 @@ if %REVIVAX_BUILD_EXIT_CODE% equ 0 (
     echo  ║  Manifesto: elevacao UAC habilitada                ║
     echo  ║                                                      ║
     echo  ║  OBSERVACOES:                                        ║
-    echo  ║  - O smartctl.exe sera baixado na primeira execucao  ║
-    echo  ║    se houver acesso a internet.                      ║
+    echo  ║  - O smartctl.exe acompanha o pacote.               ║
     echo  ║  - Execute sempre como Administrador para            ║
     echo  ║    acessar discos fisicos                            ║
     echo  ╚══════════════════════════════════════════════════════╝

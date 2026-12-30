@@ -9,7 +9,7 @@ RevivaX is a local-first recovery system for Windows, Linux, and macOS. Changes 
 - source scanning must remain read-only,
 - the dashboard must stay local-only by default,
 - recovery writes must go to explicit output targets,
-- direct raw-drive access uses the Windows adapter,
+- direct raw-drive access must use the read-only adapter for the host operating system,
 - folder, mounted-volume, and disk-image workflows should remain usable on Linux and macOS.
 
 ## 🧱 Development Setup
@@ -93,7 +93,9 @@ For path changes, test local drives, resolved destinations, protected directorie
 
 ## Release builds
 
-The [build workflow](.github/workflows/release.yml) tests and packages Windows x64, Linux x64 and ARM64, and macOS x64 and ARM64. It smoke-tests the extracted Linux and macOS archives through the local API.
+The [build workflow](.github/workflows/release.yml) tests and packages Windows x64, Linux x64 and ARM64, and macOS x64 and ARM64. Linux and macOS jobs also test raw reads using disposable read-only disk fixtures and smoke-test the extracted packages through the local API.
+
+Run `python scripts/prepare_smartctl.py` before invoking PyInstaller directly. The preparation script verifies pinned upstream SHA-256 values, extracts the utility from the Windows package, or builds it natively on Linux and macOS. It stages the licence and corresponding source alongside the executable. RevivaX invokes smartctl as a separate program.
 
 Before pushing a release tag, make sure it matches the version in `core/__init__.py`, `installer.iss`, and `CHANGELOG.md`. The tag workflow publishes all five packages and their SHA-256 checksums after the platform builds succeed.
 

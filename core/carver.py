@@ -8,6 +8,7 @@ import re
 import hashlib
 import logging
 import base64
+import stat
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
 from dataclasses import dataclass, replace
@@ -21,6 +22,7 @@ from .formats import (
     RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
 )
 from .io import BytesMediaReader, FileMediaReader
+from .io.devices import destination_is_on_disk, native_disk, open_native_disk
 from .repairs import repair_recovered_file
 
 logger = logging.getLogger(__name__)
@@ -143,6 +145,11 @@ class FileCarver:
         # Adiciona extensão se não tiver
         if not output_path.suffix and not self._is_conventional_name(output_path.name, scan_result.extension):
             output_path = output_path.with_suffix(f".{scan_result.extension}")
+        source = (scan_result.metadata or {}).get('source_device') or drive_path
+        disk = native_disk(source)
+        if disk and destination_is_on_disk(disk, output_path.parent):
+            return CarveResult(False, scan_result.offset, None, scan_result.size, 0, None, None,
+                               error_message="destination must be on a verified separate disk")
 
         # ── Modo pasta: copia arquivo diretamente do caminho original ─────────
         metadata = scan_result.metadata or {}
@@ -354,6 +361,10 @@ class FileCarver:
         created = False
         md5 = hashlib.md5()
         sha256 = hashlib.sha256()
+        metadata = scan_result.metadata or {}
+        initialized = scan_result.size
+        if metadata.get('filesystem') == 'exFAT':
+            initialized = min(initialized, max(0, int(metadata.get('valid_data_length', initialized))))
 
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -369,22 +380,40 @@ class FileCarver:
                     if length <= 0:
                         continue
 
-                    remaining = max(scan_result.size - bytes_read, 0)
+                    remaining = max(initialized - bytes_read, 0)
                     if remaining <= 0:
                         break
                     bytes_to_consume = min(length, remaining)
 
-                    drive.seek(offset)
+                    sparse = bool(extent.get('sparse'))
+                    if not sparse:
+                        drive.seek(offset)
                     remaining_in_extent = bytes_to_consume
                     while remaining_in_extent > 0:
-                        chunk = drive.read(min(CARVER_CHUNK_SIZE, remaining_in_extent))
+                        if self._stop_event.is_set():
+                            raise IOError("Operação cancelada pelo usuário")
+                        self._check_pause()
+                        amount = min(CARVER_CHUNK_SIZE, remaining_in_extent)
+                        chunk = bytes(amount) if sparse else drive.read(amount)
                         if not chunk:
-                            break
+                            raise IOError("Leitura incompleta de um extent.")
                         out_f.write(chunk)
                         md5.update(chunk)
                         sha256.update(chunk)
                         bytes_read += len(chunk)
                         remaining_in_extent -= len(chunk)
+
+                if bytes_read == initialized and initialized < scan_result.size:
+                    padding = bytes(min(CARVER_CHUNK_SIZE, scan_result.size - initialized))
+                    while bytes_read < scan_result.size:
+                        if self._stop_event.is_set():
+                            raise IOError("Operação cancelada pelo usuário")
+                        self._check_pause()
+                        chunk = padding[:scan_result.size - bytes_read]
+                        out_f.write(chunk)
+                        md5.update(chunk)
+                        sha256.update(chunk)
+                        bytes_read += len(chunk)
 
             if bytes_read == 0:
                 raise IOError("Nenhum dado lido a partir dos extents.")
@@ -437,7 +466,76 @@ class FileCarver:
                 normalized = r'\\.' + '\\' + normalized[:2]
             drive_file, _ = DiskScanner._open_windows_drive(normalized)
             return drive_file
+        disk = native_disk(source_device)
+        if disk:
+            return open_native_disk(disk)[0]
         return open(source_device, 'rb')
+
+    def read_candidate_prefix(self, drive_path: str, result: ScanResult, limit: int) -> bytes:
+        """Read a bounded prefix in logical file order without creating an output file."""
+        size = min(result.size, limit)
+        if size <= 0:
+            return b''
+        metadata = result.metadata or {}
+        original = metadata.get('original_path')
+        discovery = metadata.get('discovery_method') or metadata.get('scan_source')
+        if original and discovery in (None, 'filesystem_walk'):
+            root = Path(drive_path).resolve(strict=True)
+            path = Path(original)
+            if path.is_symlink() or not path.resolve(strict=True).is_relative_to(root) or not path.is_file():
+                raise OSError('Candidate path changed since the scan')
+            with path.open('rb') as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise OSError('Candidate is no longer a regular file')
+                return stream.read(size)
+
+        resident = metadata.get('resident_data_b64')
+        if resident:
+            encoded_size = ((size + 2) // 3) * 4
+            return base64.b64decode(resident[:encoded_size], validate=True)[:size]
+
+        source = metadata.get('source_device') or drive_path
+        source_extents = metadata.get('source_extents')
+        runs = metadata.get('data_runs')
+        cluster_size = int(metadata.get('cluster_size') or 0)
+        initialized = result.size
+        pad_tail = False
+        if source_extents:
+            ranges = ((int(extent.get('offset') or 0), int(extent.get('length') or 0),
+                       bool(extent.get('sparse'))) for extent in source_extents)
+            if metadata.get('filesystem') == 'exFAT':
+                initialized = max(0, min(result.size, int(metadata.get('valid_data_length', result.size))))
+                pad_tail = True
+        elif runs and cluster_size > 0:
+            base = int(metadata.get('partition_offset') or 0)
+            ranges = ((base + int(run.get('lcn') or 0) * cluster_size,
+                       int(run.get('length_clusters') or 0) * cluster_size, run.get('lcn') is None) for run in runs)
+            valid_size = (metadata.get('ntfs_sizes') or {}).get('initialized')
+            if valid_size is not None:
+                initialized = max(0, min(result.size, int(valid_size)))
+        else:
+            ranges = ((result.offset, size, False),)
+
+        prefix = bytearray()
+        with self._open_source_for_carving(source) as stream:
+            for offset, length, sparse in ranges:
+                remaining = size - len(prefix)
+                if not remaining or (pad_tail and len(prefix) >= initialized):
+                    break
+                amount = min(remaining, length)
+                if amount <= 0:
+                    continue
+                data_length = 0 if sparse else min(amount, max(0, initialized - len(prefix)))
+                if data_length:
+                    data = DiskScanner._aligned_read(stream, offset, data_length)
+                    prefix.extend(data)
+                    if len(data) < data_length:
+                        return bytes(prefix)
+                prefix.extend(bytes(amount - data_length))
+
+        if pad_tail and len(prefix) >= initialized and len(prefix) < size:
+            prefix.extend(bytes(size - len(prefix)))
+        return bytes(prefix)
 
     def _carve_from_data_runs(
         self,
@@ -453,6 +551,10 @@ class FileCarver:
         sha256 = hashlib.sha256()
 
         created = False
+        metadata = scan_result.metadata or {}
+        partition_offset = int(metadata.get('partition_offset', 0))
+        initialized = (metadata.get('ntfs_sizes') or {}).get('initialized')
+        initialized = scan_result.size if initialized is None else min(scan_result.size, max(0, int(initialized)))
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with self._open_source_for_carving(source_device) as drive, open(output_path, 'xb') as out_f:
@@ -474,11 +576,8 @@ class FileCarver:
                     bytes_to_consume = min(run_bytes, remaining)
 
                     lcn = run.get('lcn')
-                    if lcn is None:
-                        if zero_block is None:
-                            zero_block = bytes(min(CARVER_CHUNK_SIZE, scan_result.size))
-                    else:
-                        drive.seek(int(lcn) * cluster_size)
+                    if lcn is not None and bytes_read < initialized:
+                        drive.seek(partition_offset + int(lcn) * cluster_size)
 
                     remaining_in_run = bytes_to_consume
                     while remaining_in_run > 0:
@@ -486,7 +585,12 @@ class FileCarver:
                             raise OSError("Opera??o cancelada pelo usu?rio")
                         self._check_pause()
                         amount = min(CARVER_CHUNK_SIZE, remaining_in_run)
-                        chunk = zero_block[:amount] if lcn is None else drive.read(amount)
+                        if lcn is None or bytes_read >= initialized:
+                            if zero_block is None:
+                                zero_block = bytes(min(CARVER_CHUNK_SIZE, scan_result.size))
+                            chunk = zero_block[:amount]
+                        else:
+                            chunk = drive.read(min(amount, initialized - bytes_read))
                         if not chunk:
                             raise OSError("Leitura incompleta de um segmento NTFS.")
                         out_f.write(chunk)
@@ -561,6 +665,9 @@ class FileCarver:
         self._stop_event.clear()
         self._pause_event.set()
         output_root = self.output_dir.resolve()
+        disk = native_disk(drive_path)
+        if disk and destination_is_on_disk(disk, output_root):
+            raise ValueError("destination must be on a verified separate disk")
         
         for i, scan_result in enumerate(scan_results):
             if self._stop_event.is_set():

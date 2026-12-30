@@ -1,5 +1,38 @@
+{% macro context_help(topic) -%}
+<button class="context-help" type="button" onclick="openHelp('{{ topic }}')">
+  <i class="fas fa-circle-question" aria-hidden="true"></i>
+  <span data-i18n="help.context">Como usar esta tela?</span>
+  <i class="fas fa-chevron-right" aria-hidden="true"></i>
+</button>
+{%- endmacro %}
+{% macro smartmontools_link(id='') -%}
+<a href="https://www.smartmontools.org/" class="project-link" target="_blank" rel="noopener" {% if id %}id="{{ id }}"{% endif %}>
+  <span data-i18n="smart.projectSite">Site oficial do smartmontools</span>
+  <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+</a>
+{%- endmacro %}
+{% macro pager(id, label, page_sizes=false) -%}
+<nav id="{{ id }}" class="pager" data-i18n-label="{{ label }}" hidden>
+  <p class="pager-range" data-page-range role="status"></p>
+  {% if page_sizes %}
+  <label class="pager-size"><span data-i18n="pagination.perPage">Por página</span>
+    <select id="results-page-size">
+      <option value="25">25</option>
+      <option value="50" selected>50</option>
+      <option value="100">100</option>
+    </select>
+  </label>
+  {% endif %}
+  <div class="pagination-controls">
+    <button type="button" data-page-step="-1"><i class="fas fa-chevron-left" aria-hidden="true"></i><span data-i18n="pagination.prev">Anterior</span></button>
+    <div class="pager-numbers" data-page-numbers></div>
+    <span class="pager-mobile-current" data-page-current></span>
+    <button type="button" data-page-step="1"><span data-i18n="pagination.next">Próxima</span><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+  </div>
+</nav>
+{%- endmacro %}
 <!doctype html>
-<html lang="pt-BR" id="html-root" data-raw-devices="{{ 'true' if raw_devices else 'false' }}">
+<html lang="pt-BR" id="html-root" data-windows-paths="{{ 'true' if windows_paths else 'false' }}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -93,6 +126,9 @@
           <button type="button" onclick="showSection('logs')" class="nav-btn" data-section="logs">
             <i class="fas fa-file-lines" aria-hidden="true"></i><span data-i18n="nav.logs">Logs</span>
           </button>
+          <button type="button" onclick="showSection('help')" class="nav-btn" data-section="help">
+            <i class="fas fa-circle-question" aria-hidden="true"></i><span data-i18n="nav.help">Ajuda</span>
+          </button>
         </div>
         <button type="button" onclick="showSection('about')" class="nav-btn nav-about" data-section="about">
           <i class="fas fa-circle-info" aria-hidden="true"></i><span data-i18n="nav.about">Sobre</span>
@@ -106,6 +142,7 @@
           <header class="page-heading">
             <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="dashboard.title">Visão geral</h1>
             <p class="text-gray-400" data-i18n="dashboard.subtitle">Visão geral do sistema e estatísticas</p>
+            {{ context_help('overview') }}
           </header>
 
           <div id="dashboard-scan-banner" class="hidden mb-6 p-4 bg-primary/10 border border-primary/30 rounded-xl flex items-center justify-between gap-4 dashboard-scan-banner-stack">
@@ -189,6 +226,7 @@
           <header class="page-heading">
             <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="recovery.title">Recuperação de Arquivos</h1>
             <p class="text-gray-400" data-i18n="recovery.subtitle">Varredura profunda e recuperação de dados</p>
+            {{ context_help('recovery') }}
           </header>
 
           <div class="workspace-panel scan-setup">
@@ -245,7 +283,7 @@
 
             <div id="forensic-image-panel" class="inline-notice scan-imaging">
               <label class="flex items-start gap-3 cursor-pointer">
-                <input id="forensic-image-first" type="checkbox"
+                <input id="forensic-image-first" type="checkbox" checked
                   class="mt-1 h-4 w-4 rounded border-gray-600 bg-gray-900 text-primary focus:ring-primary"
                   onchange="toggleForensicImageOptions()">
                 <span class="min-w-0">
@@ -259,10 +297,10 @@
                   <input id="forensic-image-dir" type="text" placeholder="Ex.: D:\Casos\RevivaX"
                     class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 focus:outline-none focus:border-primary text-sm font-mono">
                 </div>
-                <button id="browse-image-folder-btn" onclick="browseImageFolderNative()" type="button"
+                {% if folder_picker %}<button id="browse-image-folder-btn" onclick="browseImageFolderNative()" type="button"
                   class="px-3 py-2 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition">
                   <i class="fas fa-folder-open mr-1"></i><span data-i18n="image.selectFolder">Selecionar pasta</span>
-                </button>
+                </button>{% endif %}
               </div>
             </div>
 
@@ -343,6 +381,9 @@
                   <p id="scan-results-meta" class="text-sm text-gray-400 mt-1 hidden"></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="exportForensicReport()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition">
+                    <i class="fas fa-file-arrow-down mr-1" aria-hidden="true"></i><span data-i18n="recovery.exportReport">Exportar relatório</span>
+                  </button>
                   <button type="button" id="btn-select-page" onclick="togglePageSelection()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition" data-i18n="recovery.selectPage">Selecionar página</button>
                   <button type="button" id="btn-select-all-results" onclick="toggleAllFilteredFiles()" class="px-3 py-1 bg-primary/20 text-primary hover:bg-primary/30 rounded-lg text-sm transition" data-i18n="recovery.selectAll">Selecionar todos</button>
                   <div class="result-filter">
@@ -416,18 +457,7 @@
                 <tbody id="results-table-body" class="divide-y divide-gray-800"></tbody>
               </table>
             </div>
-            <div class="p-4 border-t border-gray-800 flex flex-wrap items-center justify-between gap-3 bg-darker/50 rounded-b-xl">
-                <div id="pagination-info" class="text-sm text-gray-400" data-i18n="pagination.empty">Mostrando 0 de 0</div>
-              <div class="pagination-controls">
-                <button id="btn-prev-page" onclick="changePage(-1)" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
-                  <i class="fas fa-chevron-left mr-1"></i><span data-i18n="pagination.prev">Anterior</span>
-                </button>
-                <div id="pagination-numbers" class="flex space-x-1"></div>
-                <button id="btn-next-page" onclick="changePage(1)" class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed">
-                  <span data-i18n="pagination.next">Próxima</span><i class="fas fa-chevron-right ml-1"></i>
-                </button>
-              </div>
-            </div>
+            {{ pager('results-pager', 'pagination.results', true) }}
           </div>
         </section>
 
@@ -435,6 +465,12 @@
           <header class="page-heading">
             <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="smart.title">Monitoramento SMART</h1>
             <p class="text-gray-400" data-i18n="smart.subtitle">Saúde e diagnóstico dos discos</p>
+            {{ context_help('smart') }}
+            <div id="smart-engine" class="smart-engine" role="status" hidden>
+              <i class="fas fa-heart-pulse" aria-hidden="true"></i>
+              <span id="smart-engine-label"></span>
+              {{ smartmontools_link('smart-engine-project') }}
+            </div>
           </header>
           <div id="smart-container" class="smart-content">
             <div class="empty-state" role="status">
@@ -448,6 +484,7 @@
           <header class="page-heading">
             <h1 class="text-3xl font-bold mb-2" tabindex="-1" data-i18n="logs.title">Logs do Sistema</h1>
             <p class="text-gray-400" data-i18n="logs.subtitle">Histórico de operações e eventos</p>
+            {{ context_help('logs') }}
           </header>
           <div id="logs-container" class="workspace-panel">
             <div class="panel-toolbar logs-toolbar">
@@ -461,9 +498,32 @@
                 </button>
               </div>
             </div>
-            <div id="logs-content" class="logs-content" aria-live="polite">
+            <div id="logs-content" class="logs-content">
               <span data-i18n="logs.loading">Carregando logs...</span>
             </div>
+            {{ pager('logs-pager', 'pagination.logs') }}
+          </div>
+        </section>
+
+        <section id="help-section" class="section hidden">
+          <header class="page-heading">
+            <h1 tabindex="-1" data-i18n="help.title">Ajuda do RevivaX</h1>
+            <p data-i18n="help.subtitle">Encontre a melhor opção para o que você precisa recuperar.</p>
+          </header>
+          <div class="workspace-panel help-guide">
+            {% for topic in ('overview', 'recovery', 'imaging', 'formats', 'results', 'smart', 'logs') %}
+            <details id="help-{{ topic }}" class="help-topic" name="revivax-help-topics">
+              <summary>
+                <span data-i18n="help.{{ topic }}.title"></span>
+                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+              </summary>
+              <div class="help-copy">
+                <p data-i18n="help.{{ topic }}.body"></p>
+                <p data-i18n="help.{{ topic }}.tip"></p>
+                {% if topic == 'smart' %}{{ smartmontools_link() }}{% endif %}
+              </div>
+            </details>
+            {% endfor %}
           </div>
         </section>
 
@@ -486,7 +546,7 @@
                 <div class="about-feature">
                   <i class="fas fa-shield-halved text-primary text-2xl mb-2"></i>
                   <div class="font-semibold" data-i18n="about.readOnlyTitle">Somente leitura</div>
-                  <div class="text-xs text-gray-400 mt-1" data-i18n="about.readOnlyDesc">A varredura l? a origem sem gravar nela.</div>
+                  <div class="text-xs text-gray-400 mt-1" data-i18n="about.readOnlyDesc">A varredura lê os dados da origem sem gravar nela.</div>
                 </div>
                 <div class="about-feature">
                   <i class="fas fa-gauge-high text-primary text-xl mb-2"></i>
@@ -531,9 +591,9 @@
               <div class="min-w-0 flex-1">
                 <h3 class="break-words text-lg font-bold">Alex Brito</h3>
                 <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorCoDeveloper">Co-desenvolvedor</p>
-                <a href="https://github.com/AlexBritoDEV" target="_blank" rel="noopener"
+                <a href="https://github.com/alexbritodev" target="_blank" rel="noopener"
                   class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
-                  <i class="fab fa-github"></i> github.com/AlexBritoDEV
+                  <i class="fab fa-github" aria-hidden="true"></i> github.com/alexbritodev
                 </a>
               </div>
             </div>
@@ -564,6 +624,32 @@
         </div>
       </footer>
     </div>
+
+    <dialog id="file-preview" class="file-preview" aria-labelledby="file-preview-title">
+      <header class="file-preview-header">
+        <div>
+          <h2 id="file-preview-title" data-i18n="preview.title">Prévia do arquivo</h2>
+          <p id="file-preview-name" dir="auto"></p>
+          <p id="file-preview-meta" class="file-preview-meta"></p>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="control-button" data-i18n-label="preview.close" autofocus><i class="fas fa-xmark" aria-hidden="true"></i></button>
+        </form>
+      </header>
+      <div id="file-preview-content" class="file-preview-content" tabindex="0" data-i18n-label="preview.content"></div>
+      <p id="file-preview-status" class="file-preview-status" role="status"></p>
+      <footer class="file-preview-actions">
+        <div class="file-preview-navigation">
+          <button id="file-preview-previous" type="button" class="control-button" data-i18n-label="preview.previous"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+          <span id="file-preview-position"></span>
+          <button id="file-preview-next" type="button" class="control-button" data-i18n-label="preview.next"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+        </div>
+        <div class="file-preview-selection">
+          <label><input id="file-preview-selected" type="checkbox"><span data-i18n="preview.select">Incluir na seleção</span></label>
+          <button id="file-preview-recover" type="button" class="primary-button"><i class="fas fa-download" aria-hidden="true"></i><span data-i18n="preview.recover">Recuperar só este</span></button>
+        </div>
+      </footer>
+    </dialog>
 
     <div id="toast-container" role="status" aria-live="polite" class="fixed bottom-4 left-4 sm:left-auto right-4 sm:max-w-md z-50 space-y-2"></div>
 

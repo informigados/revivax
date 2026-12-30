@@ -1,0 +1,6087 @@
+{
+  "version": "125",
+  "source": "https://pronom.nationalarchives.gov.uk/signature-list",
+  "attribution": "The National Archives (UK), PRONOM. Open Government Licence v3.0.",
+  "licence": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+  "formats": [
+    {
+      "extension": "123",
+      "name": "Lotus 1-2-3 Worksheet",
+      "mime_type": "application/vnd.lotus-1-2-3, application/x-123"
+    },
+    {
+      "extension": "3dm",
+      "name": "3DM",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "3dmf",
+      "name": "QuickDraw 3D Metafile (ASCII)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "7z",
+      "name": "7Zip format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "a",
+      "name": "Archiver Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "a2r",
+      "name": "A2R Disk Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aae",
+      "name": "Binary Property List",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aar",
+      "name": "Android Archive File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "abif",
+      "name": "LifeTechnologies ABIF",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "abw",
+      "name": "AbiWord Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "acb",
+      "name": "Adobe Color Book for Windows",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ace",
+      "name": "ACE",
+      "mime_type": "application/x-ace-compressed"
+    },
+    {
+      "extension": "ad1",
+      "name": "AccessData Custom Content Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ad2",
+      "name": "AccessData Custom Content Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ad3",
+      "name": "AccessData Custom Content Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ad4",
+      "name": "AccessData Custom Content Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ad5",
+      "name": "AccessData Custom Content Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "adc",
+      "name": "Advanced Disk Catalog",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aedat4",
+      "name": "Address Event DATa Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aep",
+      "name": "Esri ArcExplorer Project File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aff",
+      "name": "Advanced Forensic Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "afx",
+      "name": "Auto FX PhotoGraphic Edges Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ai",
+      "name": "Adobe Illustrator",
+      "mime_type": "application/postscript"
+    },
+    {
+      "extension": "ain",
+      "name": "ESRI Attribute Index Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aix",
+      "name": "Interleaved ADX Audio Format (AIX)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "am",
+      "name": "AmiraMesh",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "amf",
+      "name": "Asylum Music Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "amiramesh",
+      "name": "AmiraMesh",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "amr",
+      "name": "Adaptive Multi-Rate Audio",
+      "mime_type": "audio/amr"
+    },
+    {
+      "extension": "anm",
+      "name": "DeluxePaint Animation File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "aoi",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "art",
+      "name": "Asymetrix Compel Presentation",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "as",
+      "name": "AppleSingle",
+      "mime_type": "application/applefile"
+    },
+    {
+      "extension": "ase",
+      "name": "Adobe Swatch Exchange",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ask",
+      "name": "askSam Document for DOS",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "avif",
+      "name": "AV1 Image File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "awb",
+      "name": "Adaptive Multi-Rate Wideband Audio",
+      "mime_type": "audio/amr-wb"
+    },
+    {
+      "extension": "awt",
+      "name": "AbiWord Document Template",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "b3d",
+      "name": "Bodypaint 3D",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bag",
+      "name": "ROS Bag Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bak",
+      "name": "Calc602 Spreadsheet file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ban",
+      "name": "PrintMaster Gold Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bdf",
+      "name": "BioSemi Data Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bdm",
+      "name": "AVCHD Movie Object File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bdmv",
+      "name": "AVCHD Movie Object File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bim",
+      "name": "BIM Metadata File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bin",
+      "name": "Draco",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "binvox",
+      "name": "Binvox",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bknas",
+      "name": "BKNAS Seismic Data Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bmf",
+      "name": "Corel Gallery Clipart",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bp2",
+      "name": "AutoCAD Batch Plot File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bp3",
+      "name": "AutoCAD Batch Plot File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bpl",
+      "name": "AutoCAD Batch Plot File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bqy",
+      "name": "Brio Query File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "btf",
+      "name": "BigTIFF",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bxt",
+      "name": "Sony PictureGear Studio Binder",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bxu",
+      "name": "Sony PictureGear Studio Binder",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "bxy",
+      "name": "NuFile Exchange Archival Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "c4d",
+      "name": "Cinema 4D",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "caaml",
+      "name": "Canadian Avalanche Association MarkUp Language",
+      "mime_type": "application/xml"
+    },
+    {
+      "extension": "caf",
+      "name": "Apple Core Audio Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cal",
+      "name": "CALS Compressed Bitmap",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cap",
+      "name": "Phase One Raw Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "capture",
+      "name": "Phase One Raw Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "car",
+      "name": "PrintMaster Gold Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cca",
+      "name": "MacCaption Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ccd",
+      "name": "CloneCD Control File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cd5",
+      "name": "Chasys Draw image file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cda",
+      "name": "CD Audio",
+      "mime_type": "application/x-cdf"
+    },
+    {
+      "extension": "cdx",
+      "name": "CorelDraw Compressed Drawing",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cdxj",
+      "name": "OpenWayback CDXJ File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cff",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cfg",
+      "name": "Software602 Printer Configuration File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "chi",
+      "name": "ChiWriter Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cif",
+      "name": "ATCO-CIF",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cjw",
+      "name": "CorelDraw Compressed Drawing",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "clpi",
+      "name": "AVCHD Clip Information File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cmo",
+      "name": "Virtools File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cmp",
+      "name": "LEADTools Lead 1Bit Compressed Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cob",
+      "name": "Caligari trueSpace File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cpi",
+      "name": "AVCHD Clip Information File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cpl",
+      "name": "Asymetrix Compel Presentation",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cpt",
+      "name": "Corel Photo-Paint Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cpx",
+      "name": "CorelDraw Compressed Drawing",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cr2",
+      "name": "Canon RAW",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cri",
+      "name": "Cintel Raw Image/DaVinci Resolve Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "crw",
+      "name": "Canon RAW",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "csf",
+      "name": "PCRaster",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ctb",
+      "name": "AutoCAD Colour-Dependant Plot Style Table",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ctx",
+      "name": "Softdisk Text Compressor",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cus",
+      "name": "AutoCAD Custom Dictionary",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "cvx",
+      "name": "Covox ADPCM Audio Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "czi",
+      "name": "ZISRAW (CZI) File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "da4",
+      "name": "PaintShop Plus Compressed Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dat",
+      "name": "Mork",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "data",
+      "name": "Applet Effect Factory Config File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "db",
+      "name": "SQLite Database File Format",
+      "mime_type": "application/x-sqlite3"
+    },
+    {
+      "extension": "db3",
+      "name": "SQLite Database File Format",
+      "mime_type": "application/x-sqlite3"
+    },
+    {
+      "extension": "dbq",
+      "name": "AutoCAD dbConnect Query Set",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dbt",
+      "name": "AutoCAD dbConnect Template Set",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dbx",
+      "name": "Outlook Express Message Database",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dca",
+      "name": "IBM DisplayWrite DCA Text File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dds",
+      "name": "DirectDraw Surface",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dmp",
+      "name": "Autocad DMP File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "drc",
+      "name": "Draco",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dta",
+      "name": "Stata Data (DTA) Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dvcc",
+      "name": "Cintel Raw Image/DaVinci Resolve Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dvf",
+      "name": "Sony Digital Voice File/Sony Memory Stick Voice File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "dwg",
+      "name": "AutoCAD Drawing",
+      "mime_type": "image/vnd.dwg"
+    },
+    {
+      "extension": "dxf",
+      "name": "Drawing Interchange Format (Binary)",
+      "mime_type": "image/vnd.dxf"
+    },
+    {
+      "extension": "e01",
+      "name": "Encase Image File/Expert Witness Compression File",
+      "mime_type": "application/encase"
+    },
+    {
+      "extension": "e57",
+      "name": "ASTM E57 3D File Format",
+      "mime_type": "model/e57"
+    },
+    {
+      "extension": "eio",
+      "name": "EIOffice Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "elf",
+      "name": "Executable and Linkable Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "eps",
+      "name": "Encapsulated PostScript File Format",
+      "mime_type": "application/postscript"
+    },
+    {
+      "extension": "epsf",
+      "name": "Encapsulated PostScript File Format",
+      "mime_type": "application/postscript"
+    },
+    {
+      "extension": "esq",
+      "name": "Disklavier E-Seq Music",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "evp",
+      "name": "Envision Publisher File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ewl",
+      "name": "EclipseCrossword Word List File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ext",
+      "name": "Open Access III Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ezdraw",
+      "name": "Binary Property List",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "f01",
+      "name": "Yamaha Wave Audio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fab",
+      "name": "FAB2 Book Container",
+      "mime_type": "application/vnd.fabylon.book"
+    },
+    {
+      "extension": "fbx",
+      "name": "FBX (Filmbox) Text",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fdf",
+      "name": "Adobe Acrobat Forms Data Format",
+      "mime_type": "application/vnd.fdf"
+    },
+    {
+      "extension": "ff",
+      "name": "Farbfeld Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fft",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fh10",
+      "name": "Macromedia FreeHand",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fil",
+      "name": "Disklavier E-Seq Music",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fm",
+      "name": "Adobe Framemaker Document",
+      "mime_type": "application/vnd.framemaker"
+    },
+    {
+      "extension": "fnt",
+      "name": "Dynamic Publisher Font File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fos",
+      "name": "Raw PIMA SWIR Reflectance Spectral File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fp2",
+      "name": "Funpaint Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fpa",
+      "name": "Finale Performance Assessment",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "frm",
+      "name": "dBASE Report Form Definition File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ft2",
+      "name": "NMRPipe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ft3",
+      "name": "NMRPipe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "fun",
+      "name": "Funpaint Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "g41",
+      "name": "G64 GCR-encoded Disk Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "g64",
+      "name": "G64 GCR-encoded Disk Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "g71",
+      "name": "G64 GCR-encoded Disk Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gc6",
+      "name": "602 Graph/Chart File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gcc",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ged",
+      "name": "Arts & Letters Graphics File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "geo",
+      "name": "GeoGebra",
+      "mime_type": "application/vnd.geogebra.file"
+    },
+    {
+      "extension": "gguf",
+      "name": "GGML Universal File (GGUF)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "glb",
+      "name": "GL Transmission Format (Binary)",
+      "mime_type": "model/gltf-binary"
+    },
+    {
+      "extension": "gly",
+      "name": "Microsoft Word for MS-DOS Glossary File",
+      "mime_type": "application/msword"
+    },
+    {
+      "extension": "gmn",
+      "name": "Garmin track log file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gp3",
+      "name": "Guitar Pro File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gp4",
+      "name": "Guitar Pro File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gp5",
+      "name": "Guitar Pro File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gpl",
+      "name": "GNU Image Manipulation Program Palette File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "gtp",
+      "name": "Guitar Pro File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "h5",
+      "name": "HDF5",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hdf",
+      "name": "HDF5",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hdf5",
+      "name": "HDF5",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hdr",
+      "name": "Radiance RGBE Image Format",
+      "mime_type": "image/vnd.radiance"
+    },
+    {
+      "extension": "hfe",
+      "name": "HxC Floppy Emulator Disk Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hlp",
+      "name": "Help Librarian File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hmi",
+      "name": "Human Machine Interfaces HMI File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hprj",
+      "name": "Zoom Project Settings",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "htm",
+      "name": "Netscape Bookmark File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "html",
+      "name": "Netscape Bookmark File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hwp",
+      "name": "Hangul Word Processor Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "hx",
+      "name": "AmiraMesh",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ics",
+      "name": "Image Cytometry Standard",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ige",
+      "name": "ERDAS Imagine Large Raster Spill File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "img",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "imovieproj",
+      "name": "Binary Property List",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ind",
+      "name": "Adobe InDesign Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "indb",
+      "name": "Adobe InDesign Book",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "indd",
+      "name": "Adobe InDesign Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "indl",
+      "name": "Adobe InDesign Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "indt",
+      "name": "Adobe InDesign Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "inx",
+      "name": "InstallShield Compiled Rules File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "jbf",
+      "name": "PaintShop Pro Browser Cache File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "jdf",
+      "name": "JEOL NMR Spectroscopy",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "jif",
+      "name": "Jeffs Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "jw",
+      "name": "JustWrite Text Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "jwt",
+      "name": "JustWrite Text Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "jxl",
+      "name": "JPEG XL",
+      "mime_type": "image/jxl"
+    },
+    {
+      "extension": "ktx",
+      "name": "Khronos Texture File",
+      "mime_type": "image/ktx"
+    },
+    {
+      "extension": "l01",
+      "name": "Logical File Evidence Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "leo",
+      "name": "Leonardo Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "let",
+      "name": "PrintMaster Gold Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lfsc",
+      "name": "Leapfrog Geo 3D Scene Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lit",
+      "name": "Microsoft Reader eBook",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "livecode",
+      "name": "Revolution Stack",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lmd",
+      "name": "Sony PictureGear Studio PrintStudio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lmu",
+      "name": "Sony PictureGear Studio PrintStudio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lnk",
+      "name": "Microsoft Windows Shortcut",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "log",
+      "name": "Bluetooth Snoop Packet Capture",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lpk",
+      "name": "ActiveX License Package file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lrf",
+      "name": "Broad Band eBook",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lst",
+      "name": "Adobe Font List",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lw",
+      "name": "Lightwright Show File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lw1",
+      "name": "Lightwright Show File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lw2",
+      "name": "Lightwright Show File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lw3",
+      "name": "Lightwright Show File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lw4",
+      "name": "Lightwright Show File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "lwp",
+      "name": "Lotus WordPro Document",
+      "mime_type": "application/lwp, application/vnd.lotus-wordpro"
+    },
+    {
+      "extension": "m4a",
+      "name": "M4A Audio",
+      "mime_type": "audio/mp4"
+    },
+    {
+      "extension": "m4b",
+      "name": "M4A Audio",
+      "mime_type": "audio/mp4"
+    },
+    {
+      "extension": "ma",
+      "name": "Maya ASCII File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mab",
+      "name": "Mork",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mac",
+      "name": "MacPaint Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mag",
+      "name": "MAKIchan Graphics File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "map",
+      "name": "Mapsforge Binary Map File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mat",
+      "name": "MicroStation Material Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "max",
+      "name": "PaperPort MAX",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mbk",
+      "name": "STOS Memory Bank",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mc",
+      "name": "MetaCard Stack",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mcc",
+      "name": "MacCaption File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mcd",
+      "name": "Mathcad Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mdf",
+      "name": "SNAP Main Data File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mds",
+      "name": "Media Descriptor Sidecar File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mesh",
+      "name": "Ogre Mesh 1.x",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mhv",
+      "name": "Husqvarna-Viking Designer 1 Stitch File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mif",
+      "name": "MRtrix File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mig",
+      "name": "MIG Graphics File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mki",
+      "name": "MAKIchan Graphics File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mobi",
+      "name": "PocketMobi (Palm Resource) File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "moof",
+      "name": "MOOF Disk Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "movie",
+      "name": "SGI Movie File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mpl",
+      "name": "AVCHD Playlist File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mpls",
+      "name": "AVCHD Playlist File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mpp",
+      "name": "Microsoft Project",
+      "mime_type": "application/vnd.ms-project"
+    },
+    {
+      "extension": "msc",
+      "name": "Microsoft Management Console Snap-in Control file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "msf",
+      "name": "Mork",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "msg",
+      "name": "CompuServe WinCIM Message Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "msv",
+      "name": "Sony Digital Voice File/Sony Memory Stick Voice File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mtp",
+      "name": "Minitab Portable Worksheet",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mtw",
+      "name": "Minitab Worksheet",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mus",
+      "name": "Enigma Binary File (Finale)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mv",
+      "name": "SGI Movie File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mxi",
+      "name": "Maxwell Render Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mxl",
+      "name": "MOXCEL",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "mxmf",
+      "name": "Mobile eXtensible Music Format",
+      "mime_type": "audio/mobile-xmf"
+    },
+    {
+      "extension": "nc",
+      "name": "HDF5",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ncd",
+      "name": "Nero CoverDesigner File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ndt",
+      "name": "Niton Data Transfer",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nfo",
+      "name": "Folio Infobase File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nib",
+      "name": "Binary Property List",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nic",
+      "name": "NeoDisk Icon File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nii",
+      "name": "The Neuroimaging Informatics Technology Initiative File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nlm",
+      "name": "NetWare Loadable Module",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nlq",
+      "name": "Daisy-Dot Font File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nmo",
+      "name": "Virtools File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nms",
+      "name": "Virtools File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "npy",
+      "name": "NumPy Format",
+      "mime_type": "application/x-npy"
+    },
+    {
+      "extension": "nrrd",
+      "name": "Nearly Raw Raster Data",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nut",
+      "name": "NUT Open Container Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nwc",
+      "name": "Navisworks Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "nwd",
+      "name": "Navisworks Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "o",
+      "name": "Executable and Linkable Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "obo",
+      "name": "OBO Flat File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ogg",
+      "name": "Ogg Multimedia Container",
+      "mime_type": "application/ogg"
+    },
+    {
+      "extension": "ogv",
+      "name": "Ogg Multimedia Container",
+      "mime_type": "application/ogg"
+    },
+    {
+      "extension": "okt",
+      "name": "Oktalyzer Audio file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "one",
+      "name": "Microsoft OneNote",
+      "mime_type": "application/msonenote"
+    },
+    {
+      "extension": "opj",
+      "name": "OrCAD Project File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "opus",
+      "name": "Ogg Multimedia Container",
+      "mime_type": "application/ogg"
+    },
+    {
+      "extension": "orf",
+      "name": "Olympus RAW",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ovr",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "p21",
+      "name": "Standard for the Exchange of Product model data",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pa3",
+      "name": "Pablo Paint Raster Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "paf",
+      "name": "Personal Ancestral File (PAF)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pak",
+      "name": "HMM Packfile",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pal",
+      "name": "MicroStation Material Palette",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pc3",
+      "name": "AutoCAD Plot Configuration File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pc6",
+      "name": "Calc602 Project File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pcb",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pcc",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pce",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pcp",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pct",
+      "name": "Macintosh PICT Image",
+      "mime_type": "image/x-pict"
+    },
+    {
+      "extension": "pda",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pdb",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pdc",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pdd",
+      "name": "Adobe Photoshop",
+      "mime_type": "image/vnd.adobe.photoshop"
+    },
+    {
+      "extension": "pdg",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pdl",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pdp",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pds",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pff",
+      "name": "Portable Form File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pgr",
+      "name": "PowerGraphics Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pho",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "phv",
+      "name": "Husqvarna-Viking Designer 1 Stitch File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pic",
+      "name": "Lotus 1-2-3 Chart",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pict",
+      "name": "Macintosh PICT Image",
+      "mime_type": "image/x-pict"
+    },
+    {
+      "extension": "pipe",
+      "name": "NMRPipe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pla",
+      "name": "Graphisoft Archicad Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "plist",
+      "name": "Binary Property List",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pln",
+      "name": "Graphisoft Archicad Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "plx",
+      "name": "CompuServe WinCIM Message Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pod",
+      "name": "Open Project File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "por",
+      "name": "SPSS Portable Data Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pp4",
+      "name": "Picture Publisher Bitmap",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pp5",
+      "name": "Picture Publisher Bitmap",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ppi",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ppp",
+      "name": "Pablo Paint Raster Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ppt",
+      "name": "Microsoft PowerPoint Presentation",
+      "mime_type": "application/vnd.ms-PowerPoint"
+    },
+    {
+      "extension": "prapic",
+      "name": "Praat Picture File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "prc",
+      "name": "PocketMobi (Palm Resource) File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "prd",
+      "name": "Microsoft Word for MS-DOS Printer Description File",
+      "mime_type": "application/msword"
+    },
+    {
+      "extension": "prx",
+      "name": "Microsoft PRX File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "prz",
+      "name": "Lotus Freelance Show",
+      "mime_type": "application/vnd.lotus-freelance"
+    },
+    {
+      "extension": "ps",
+      "name": "PostScript",
+      "mime_type": "application/postscript"
+    },
+    {
+      "extension": "psb",
+      "name": "Adobe Photoshop Large Document Format",
+      "mime_type": "image/vnd.adobe.photoshop"
+    },
+    {
+      "extension": "psc",
+      "name": "PaintShop Plus Compressed Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "psd",
+      "name": "Adobe Photoshop",
+      "mime_type": "image/vnd.adobe.photoshop"
+    },
+    {
+      "extension": "psf",
+      "name": "ArcSoft PhotoStudio File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "psid",
+      "name": "Play SID Audio",
+      "mime_type": "audio/prs.sid"
+    },
+    {
+      "extension": "pso",
+      "name": "Broderbund Print Shop Deluxe",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "psp",
+      "name": "Paint Shop Pro Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pspimage",
+      "name": "Paint Shop Pro Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "psw",
+      "name": "Pocket Word Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ptm",
+      "name": "Polynomial Texture Map",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pto",
+      "name": "Hugin Project File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pts",
+      "name": "PTGui Project File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pwd",
+      "name": "Pocket Word Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pzf",
+      "name": "GraphPad Prism",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "pzm",
+      "name": "GraphPad Prism",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "q4d",
+      "name": "XLD4 (Graphic Data Document)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "qbb",
+      "name": "QuickBooks Backup File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "qcd",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qpt",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qs",
+      "name": "Qsplat Model",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "qst",
+      "name": "Quicken 3 Database File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "qwd",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qwt",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qxb",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qxd",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qxl",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qxp",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "qxt",
+      "name": "QuarkXPress Data File",
+      "mime_type": "application/vnd.Quark.QuarkXPress"
+    },
+    {
+      "extension": "ra",
+      "name": "RealAudio",
+      "mime_type": "audio/vnd.rn-realaudio"
+    },
+    {
+      "extension": "raf",
+      "name": "Fujifilm RAW Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ram",
+      "name": "RealAudio Metafile",
+      "mime_type": "audio/vnd.rn-realaudio, audio/x-pn-realaudio"
+    },
+    {
+      "extension": "rar",
+      "name": "RAR Archive",
+      "mime_type": "application/vnd.rar"
+    },
+    {
+      "extension": "raw",
+      "name": "KryoFlux Stream",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rdata",
+      "name": "RData",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rev",
+      "name": "MetaCard Stack",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rfi",
+      "name": "Raw Flux Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rgbe",
+      "name": "Radiance RGBE Image Format",
+      "mime_type": "image/vnd.radiance"
+    },
+    {
+      "extension": "rge",
+      "name": "EinScan RGE 3D Range File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rmd",
+      "name": "Redcode Metadata (RMD) File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rnd",
+      "name": "AutoShade Rendering Slide",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rpm",
+      "name": "RPM Package Manager file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rrd",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rsc",
+      "name": "MicroStation Symbology Resource File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rtd",
+      "name": "RagTime Document File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rtt",
+      "name": "RagTime Document File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rw2",
+      "name": "Panasonic Raw",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "rxd",
+      "name": "Borland Reflex flat datafile",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "s01",
+      "name": "Yamaha Wave Audio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sav",
+      "name": "SPSS Data File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "scc",
+      "name": "Sonic Scenarist Closed Caption Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "scd",
+      "name": "Scribus Document",
+      "mime_type": "application/vnd.scribus"
+    },
+    {
+      "extension": "scn",
+      "name": "Caligari trueSpace File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sco",
+      "name": "Sibelius Scorch",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sdk",
+      "name": "NuFile Exchange Archival Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sdr",
+      "name": "SmartDraw",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sds",
+      "name": "LifeTechnologies SDS",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sdw",
+      "name": "AMI Draw Vector Image",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ses",
+      "name": "Cool Edit/Adobe Audition Session File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sff",
+      "name": "Standard Flowgram Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sfw",
+      "name": "Seattle FilmWorks SFW Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "shar",
+      "name": "Shell Archive Format",
+      "mime_type": "application/x-sh, application/x-shar"
+    },
+    {
+      "extension": "shk",
+      "name": "NuFile Exchange Archival Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "shv",
+      "name": "Husqvarna-Viking Designer 1 Stitch File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "shw",
+      "name": "ETC Express/Expression Show File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sib",
+      "name": "Sibelius",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sid",
+      "name": "Play SID Audio",
+      "mime_type": "audio/prs.sid"
+    },
+    {
+      "extension": "sig",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sit",
+      "name": "Stuffit Archive File",
+      "mime_type": "application/x-stuffit"
+    },
+    {
+      "extension": "skb",
+      "name": "SketchUp Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "skp",
+      "name": "SketchUp Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sla",
+      "name": "Scribus Document",
+      "mime_type": "application/vnd.scribus"
+    },
+    {
+      "extension": "slb",
+      "name": "AutoCAD Slide Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sld",
+      "name": "AutoCAD Slide",
+      "mime_type": "application/sld, application/x-sld, image/x-sld"
+    },
+    {
+      "extension": "sml",
+      "name": "Reduced Resolution Dataset",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "smp",
+      "name": "Sample Vision Audio File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "snoop",
+      "name": "Snoop Packet Capture",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "snpdf",
+      "name": "SNAP Processed Data File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "spa",
+      "name": "OMNIC Spectral Data File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "spirv",
+      "name": "SPIR-V",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "spx",
+      "name": "Ogg Multimedia Container",
+      "mime_type": "application/ogg"
+    },
+    {
+      "extension": "spy",
+      "name": "SPYne Containers",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sqlite",
+      "name": "SQLite Database File Format",
+      "mime_type": "application/x-sqlite3"
+    },
+    {
+      "extension": "sqlite3",
+      "name": "SQLite Database File Format",
+      "mime_type": "application/x-sqlite3"
+    },
+    {
+      "extension": "srf",
+      "name": "Garmin Vehicle Images File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "stb",
+      "name": "AutoCAD Named Plot Style Table",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "step",
+      "name": "Standard for the Exchange of Product model data",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "stm",
+      "name": "Scream Tracker Module",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "stp",
+      "name": "Standard for the Exchange of Product model data",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "sty",
+      "name": "Microsoft Word for MS-DOS Style Sheet File",
+      "mime_type": "application/msword"
+    },
+    {
+      "extension": "svf",
+      "name": "Simple Vector Format",
+      "mime_type": "image/vnd-svf"
+    },
+    {
+      "extension": "svr",
+      "name": "SuperScape Virtual Reality Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "swa",
+      "name": "SIDOUN WinAVA Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "t64",
+      "name": "T64 Tape Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "taf",
+      "name": "ADRIFT Text Adventure File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tap",
+      "name": "TAP (Commodore 64)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tc6",
+      "name": "Calc602 Spreadsheet file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tcd",
+      "name": "TurboCalc Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tcr",
+      "name": "TCR eBook",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "td",
+      "name": "TheDraw Save File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tf8",
+      "name": "BigTIFF",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tg1",
+      "name": "COKE Format (Atari Falcon)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tid",
+      "name": "AVCHD Thumbnail Index File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tif",
+      "name": "BigTIFF",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tlb",
+      "name": "Type Library",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tlm",
+      "name": "Timeline Maker Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tlm3",
+      "name": "Timeline Maker Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tlm4",
+      "name": "Timeline Maker Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tlmp",
+      "name": "Timeline Maker Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tmp",
+      "name": "NEC Thermo Tracer Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tnd",
+      "name": "TUNDRA",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tpl",
+      "name": "Cindex Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tr5",
+      "name": "TRIM Context Reference File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "trelby",
+      "name": "Trelby Document File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "txt",
+      "name": "TRIM Context Reference File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "tzx",
+      "name": "TZX Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "u01",
+      "name": "Yamaha Wave Audio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ucdx",
+      "name": "Cindex Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "uef",
+      "name": "Unified Emulator Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "usda",
+      "name": "Universal Scene Description ASCII File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "utpl",
+      "name": "Cindex Document",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "v2s",
+      "name": "Covox ADPCM Audio Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "v3s",
+      "name": "Covox ADPCM Audio Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "v4s",
+      "name": "Covox ADPCM Audio Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "v8",
+      "name": "Covox ADPCM Audio Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vcf",
+      "name": "Variant Call Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vi",
+      "name": "LABView Virtual Instrument",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vic",
+      "name": "Funpaint Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vim",
+      "name": "LABView Virtual Instrument",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vit",
+      "name": "LABView Virtual Instrument",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "viv",
+      "name": "VivoActive",
+      "mime_type": "video/vnd-vivo"
+    },
+    {
+      "extension": "vmf",
+      "name": "Covox ADPCM Audio Files",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vmo",
+      "name": "Virtools File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "voc",
+      "name": "Creative Voice File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vol",
+      "name": "SafeGuard Encrypted Virtual Disk",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vox",
+      "name": "MagicaVoxel Vox format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vp3",
+      "name": "Husqvarna / TruE Embroidery Stitch File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vp4",
+      "name": "Husqvarna / Premier+ Embroidery Stitch File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vtk",
+      "name": "Visualization Toolkit",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "vwx",
+      "name": "MiniCAD/VectorWorks",
+      "mime_type": "application/vnd.vectorworks"
+    },
+    {
+      "extension": "w01",
+      "name": "Yamaha Wave Audio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "waf",
+      "name": "Internet Explorer for Mac cache file",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wb1",
+      "name": "Quattro Pro Spreadsheet for Windows",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wb2",
+      "name": "Quattro Pro Spreadsheet for Windows",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wi",
+      "name": "Corel Wavelet Compressed Bitmap",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wif",
+      "name": "Weaving Information File (WIF)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wk1",
+      "name": "Lotus 1-2-3 Worksheet",
+      "mime_type": "application/vnd.lotus-1-2-3, application/x-123"
+    },
+    {
+      "extension": "wk2",
+      "name": "Lotus 1-2-3 Worksheet",
+      "mime_type": "application/vnd.lotus-1-2-3, application/x-123"
+    },
+    {
+      "extension": "wk3",
+      "name": "Lotus 1-2-3 Worksheet",
+      "mime_type": "application/lotus123, application/vnd.lotus-1-2-3"
+    },
+    {
+      "extension": "wk4",
+      "name": "Lotus 1-2-3 Worksheet",
+      "mime_type": "application/lotus123, application/vnd.lotus-1-2-3"
+    },
+    {
+      "extension": "wks",
+      "name": "Lotus 1-2-3 Worksheet",
+      "mime_type": "application/vnd.lotus-1-2-3, application/x-123"
+    },
+    {
+      "extension": "woz",
+      "name": "WOZ Disk Image File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wpl",
+      "name": "Windows Media Playlist",
+      "mime_type": "application/vnd.ms-wpl"
+    },
+    {
+      "extension": "wrk",
+      "name": "Cakewalk WRK Project",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "wrl",
+      "name": "Virtual Reality Modeling Language",
+      "mime_type": "model/vrml"
+    },
+    {
+      "extension": "wvl",
+      "name": "Corel Wavelet Compressed Bitmap",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "x3d",
+      "name": "X3D",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "xar",
+      "name": "eXtensible ARchive format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "xcf",
+      "name": "Gimp Image File Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "ximg",
+      "name": "XIMG (Extended GEM Bit Image)",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "xyze",
+      "name": "Radiance RGBE Image Format",
+      "mime_type": "image/vnd.radiance"
+    },
+    {
+      "extension": "ydl",
+      "name": "YAODL (Yet Another Object Description Language) File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "yenc",
+      "name": "yEnc Encoded File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "zbd",
+      "name": "Z Print Build File",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "zif",
+      "name": "Zoomify Image Format",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "zip",
+      "name": "ZIP Format",
+      "mime_type": "application/zip"
+    },
+    {
+      "extension": "zmt",
+      "name": "ZBrush MatCap",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "zvd",
+      "name": "ZyXEL Voice Format Audio",
+      "mime_type": "application/octet-stream"
+    },
+    {
+      "extension": "zyx",
+      "name": "ZyXEL Voice Format Audio",
+      "mime_type": "application/octet-stream"
+    }
+  ],
+  "rules": [
+    [
+      0,
+      "000000004F6EEEEF4016147B",
+      [
+        "dat",
+        "ft2",
+        "ft3",
+        "pipe"
+      ]
+    ],
+    [
+      0,
+      "00000000898888CD7B141640",
+      [
+        "dat",
+        "ft2",
+        "ft3",
+        "pipe"
+      ]
+    ],
+    [
+      0,
+      "00000002FFFFFFFF",
+      [
+        "mac"
+      ]
+    ],
+    [
+      0,
+      "0000000C4A584C200D0A870A",
+      [
+        "jxl"
+      ]
+    ],
+    [
+      0,
+      "000002000110",
+      [
+        "wb1"
+      ]
+    ],
+    [
+      0,
+      "000002000210",
+      [
+        "wb2"
+      ]
+    ],
+    [
+      0,
+      "000002000404",
+      [
+        "wks"
+      ]
+    ],
+    [
+      0,
+      "00000200060406000800",
+      [
+        "wk1",
+        "wk2"
+      ]
+    ],
+    [
+      0,
+      "000006F2004A4C424D01003E64",
+      [
+        "mpp"
+      ]
+    ],
+    [
+      0,
+      "000006F20B4A4C424D0100DEC8",
+      [
+        "mpp"
+      ]
+    ],
+    [
+      0,
+      "0000081C00000000",
+      [
+        "mcd"
+      ]
+    ],
+    [
+      0,
+      "0000082200000000",
+      [
+        "mcd"
+      ]
+    ],
+    [
+      0,
+      "0000094E00000000",
+      [
+        "mcd",
+        "vwx"
+      ]
+    ],
+    [
+      0,
+      "00000FFFFFFFFFFF010045005600450052004D004F0052004500200053004F00460054005700410052004500200049004E0043002E00",
+      [
+        "eio"
+      ]
+    ],
+    [
+      0,
+      "00001A0000100400",
+      [
+        "wk3"
+      ]
+    ],
+    [
+      0,
+      "00001A0002100400",
+      [
+        "wk4"
+      ]
+    ],
+    [
+      0,
+      "00001A0003100400",
+      [
+        "123"
+      ]
+    ],
+    [
+      0,
+      "00001A0005100400",
+      [
+        "123"
+      ]
+    ],
+    [
+      0,
+      "0000270AFFFFFFBD",
+      [
+        "txt"
+      ]
+    ],
+    [
+      0,
+      "00004949585052",
+      [
+        "qcd",
+        "qpt",
+        "qwd",
+        "qwt",
+        "qxb",
+        "qxd",
+        "qxl",
+        "qxp",
+        "qxt"
+      ]
+    ],
+    [
+      0,
+      "00004D4D585052",
+      [
+        "qcd",
+        "qpt",
+        "qwd",
+        "qwt",
+        "qxb",
+        "qxd",
+        "qxl",
+        "qxp",
+        "qxt"
+      ]
+    ],
+    [
+      0,
+      "00010F00465245454C414E434504000A",
+      [
+        "prz"
+      ]
+    ],
+    [
+      0,
+      "000233512E2126402324212626",
+      [
+        "rxd"
+      ]
+    ],
+    [
+      0,
+      "0005160000010000",
+      [
+        "as"
+      ]
+    ],
+    [
+      0,
+      "0005160000020000",
+      [
+        "as"
+      ]
+    ],
+    [
+      0,
+      "0005E103000020E2050001510100",
+      [
+        "dca"
+      ]
+    ],
+    [
+      0,
+      "00105B4D65736853657269616C697A65725F7631",
+      [
+        "mesh"
+      ]
+    ],
+    [
+      0,
+      "001F013475726E3A736368656D61732D70726F66657373696F6E616C446973633A7265616C54696D654D6574613A63616D6572614D6574611C2E2F5265616C54696D654D65746143616D6572614D6574612E78736400",
+      [
+        "bim"
+      ]
+    ],
+    [
+      0,
+      "0100000000000000947000002C01",
+      [
+        "ucdx",
+        "utpl"
+      ]
+    ],
+    [
+      0,
+      "0100000000000000947000003601",
+      [
+        "ucdx",
+        "utpl"
+      ]
+    ],
+    [
+      0,
+      "010000000100080044000000000C7F0906",
+      [
+        "pic"
+      ]
+    ],
+    [
+      0,
+      "010000000400000044564343",
+      [
+        "cri",
+        "dvcc"
+      ]
+    ],
+    [
+      0,
+      "01000C545552424F43414C43",
+      [
+        "tcd"
+      ]
+    ],
+    [
+      0,
+      "01002C004F7243414420494E432E2C204C61796F757420446174616261736520",
+      [
+        "max"
+      ]
+    ],
+    [
+      0,
+      "01FF010403060001000401FFFFFF0020",
+      [
+        "pic"
+      ]
+    ],
+    [
+      0,
+      "0302230700000100",
+      [
+        "spirv"
+      ]
+    ],
+    [
+      0,
+      "034354303031",
+      [
+        "ctx"
+      ]
+    ],
+    [
+      0,
+      "034A424F4ED32C41",
+      [
+        "art",
+        "cpl"
+      ]
+    ],
+    [
+      0,
+      "034A424F4FF53C55",
+      [
+        "art",
+        "cpl"
+      ]
+    ],
+    [
+      0,
+      "034C54326A000000",
+      [
+        "ext"
+      ]
+    ],
+    [
+      0,
+      "0606EDF5D81D46E5BD31EFE7FE74B71D424F4F4B424F4F4B",
+      [
+        "indb"
+      ]
+    ],
+    [
+      0,
+      "0606EDF5D81D46E5BD31EFE7FE74B71D444F43554D454E54",
+      [
+        "ind",
+        "indd",
+        "indt"
+      ]
+    ],
+    [
+      0,
+      "0606EDF5D81D46E5BD31EFE7FE74B71D4C49425241525932",
+      [
+        "indl"
+      ]
+    ],
+    [
+      0,
+      "0606EDF5D81D46E5BD31EFE7FE74B71D4C49425241525934",
+      [
+        "indl"
+      ]
+    ],
+    [
+      0,
+      "090A6963735F76657273696F6E09312E30",
+      [
+        "ics"
+      ]
+    ],
+    [
+      0,
+      "090A6963735F76657273696F6E09322E30",
+      [
+        "ics"
+      ]
+    ],
+    [
+      0,
+      "0A0000004442434E43205231357C0C000000544D50",
+      [
+        "dbt"
+      ]
+    ],
+    [
+      0,
+      "0A0000004442434E43205231357C0D0000005155455259534554",
+      [
+        "dbq"
+      ]
+    ],
+    [
+      0,
+      "0B0000004144432E436174616C6F67",
+      [
+        "adc"
+      ]
+    ],
+    [
+      0,
+      "0B433630322D762E312E3030",
+      [
+        "cfg"
+      ]
+    ],
+    [
+      0,
+      "0BADDEED00000002",
+      [
+        "ppt"
+      ]
+    ],
+    [
+      0,
+      "0BADDEED00000003",
+      [
+        "ppt"
+      ]
+    ],
+    [
+      0,
+      "0E536B657463685570204D6F64656C08",
+      [
+        "skb",
+        "skp"
+      ]
+    ],
+    [
+      0,
+      "0F434353434F524348",
+      [
+        "sco"
+      ]
+    ],
+    [
+      0,
+      "0F534942454C495553",
+      [
+        "sib"
+      ]
+    ],
+    [
+      0,
+      "155468654472617720536176652046696C65",
+      [
+        "td"
+      ]
+    ],
+    [
+      0,
+      "18240000CB000000",
+      [
+        "cdx",
+        "tpl"
+      ]
+    ],
+    [
+      0,
+      "1846494348494552204755495441522050524F",
+      [
+        "gp3",
+        "gp4",
+        "gp5"
+      ]
+    ],
+    [
+      0,
+      "1854554E4452413234",
+      [
+        "tnd"
+      ]
+    ],
+    [
+      0,
+      "194649434849455220475549544152452050524F",
+      [
+        "gtp"
+      ]
+    ],
+    [
+      0,
+      "1C0100000200041C0114000200141C0116000200081C011E000A4672656548616E643130",
+      [
+        "fh10"
+      ]
+    ],
+    [
+      0,
+      "2121382D4269742121",
+      [
+        "tcr"
+      ]
+    ],
+    [
+      0,
+      "213C3C5044423A333E3E21",
+      [
+        "pdb"
+      ]
+    ],
+    [
+      0,
+      "213C3C5044423A49493E3E21",
+      [
+        "pdb"
+      ]
+    ],
+    [
+      0,
+      "213C3E3C5044423E3C3E21",
+      [
+        "pdb"
+      ]
+    ],
+    [
+      0,
+      "213C617263683E",
+      [
+        "a"
+      ]
+    ],
+    [
+      0,
+      "214F70656E5761796261636B2D4344584A20312E30",
+      [
+        "cdx",
+        "cdxj"
+      ]
+    ],
+    [
+      0,
+      "2320416D6972614D65736820334420415343494920322E30",
+      [
+        "am",
+        "amiramesh",
+        "hx"
+      ]
+    ],
+    [
+      0,
+      "2320416D6972614D6573682033442042494E41525920322E30",
+      [
+        "am",
+        "amiramesh",
+        "hx"
+      ]
+    ],
+    [
+      0,
+      "2320416D6972614D6573682033442042494E4152592D4C4954544C452D454E4449414E20322E30",
+      [
+        "am",
+        "amiramesh",
+        "hx"
+      ]
+    ],
+    [
+      0,
+      "2320416D6972614D65736820415343494920312E30",
+      [
+        "am",
+        "amiramesh",
+        "hx"
+      ]
+    ],
+    [
+      0,
+      "2320416D6972614D6573682042494E4152592D4C4954544C452D454E4449414E20322E31",
+      [
+        "am",
+        "amiramesh",
+        "hx"
+      ]
+    ],
+    [
+      0,
+      "2320546869732069732061207368656C6C2061726368697665",
+      [
+        "shar"
+      ]
+    ],
+    [
+      0,
+      "2320687567696E2070726F6A6563742066696C650A23687567696E5F70746F76657273696F6E2032",
+      [
+        "pto"
+      ]
+    ],
+    [
+      0,
+      "232070744775692070726F6A6563742066696C65",
+      [
+        "pts"
+      ]
+    ],
+    [
+      0,
+      "232076746B204461746146696C652056657273696F6E20312E30",
+      [
+        "vtk"
+      ]
+    ],
+    [
+      0,
+      "232076746B204461746146696C652056657273696F6E20322E30",
+      [
+        "vtk"
+      ]
+    ],
+    [
+      0,
+      "232076746B204461746146696C652056657273696F6E20342E30",
+      [
+        "vtk"
+      ]
+    ],
+    [
+      0,
+      "232076746B204461746146696C652056657273696F6E20342E32",
+      [
+        "vtk"
+      ]
+    ],
+    [
+      0,
+      "23212F62696E2F73680A23204D657461436172642032",
+      [
+        "mc",
+        "rev"
+      ]
+    ],
+    [
+      0,
+      "23214145523D444154342E30",
+      [
+        "aedat4"
+      ]
+    ],
+    [
+      0,
+      "2321414D520A",
+      [
+        "amr"
+      ]
+    ],
+    [
+      0,
+      "2321414D522D57420A",
+      [
+        "awb"
+      ]
+    ],
+    [
+      0,
+      "232366696C65666F726D61743D5643467631",
+      [
+        "vcf"
+      ]
+    ],
+    [
+      0,
+      "232366696C65666F726D61743D5643467632",
+      [
+        "vcf"
+      ]
+    ],
+    [
+      0,
+      "232366696C65666F726D61743D5643467633",
+      [
+        "vcf"
+      ]
+    ],
+    [
+      0,
+      "232366696C65666F726D61743D5643467634",
+      [
+        "vcf"
+      ]
+    ],
+    [
+      0,
+      "233F52414449414E43450A",
+      [
+        "hdr",
+        "pic",
+        "rgbe",
+        "xyze"
+      ]
+    ],
+    [
+      0,
+      "23425249462042494E",
+      [
+        "bqy"
+      ]
+    ],
+    [
+      0,
+      "234C635553747265616D2D56312E312062696E61727920646F75626C652072656C656173652043206C696368756E6B2D",
+      [
+        "nwc",
+        "nwd"
+      ]
+    ],
+    [
+      0,
+      "23524F534241472056322E30",
+      [
+        "bag"
+      ]
+    ],
+    [
+      0,
+      "2356524D4C2056312E30206173636969",
+      [
+        "wrl"
+      ]
+    ],
+    [
+      0,
+      "2356524D4C2056322E302075746638",
+      [
+        "wrl"
+      ]
+    ],
+    [
+      0,
+      "2359414F444C0D0A",
+      [
+        "ydl"
+      ]
+    ],
+    [
+      0,
+      "2362696E766F7820310A",
+      [
+        "binvox"
+      ]
+    ],
+    [
+      0,
+      "237573646120312E",
+      [
+        "usda"
+      ]
+    ],
+    [
+      0,
+      "24464C3240282329",
+      [
+        "sav"
+      ]
+    ],
+    [
+      0,
+      "252141646F62652D466F6E744C697374",
+      [
+        "lst"
+      ]
+    ],
+    [
+      0,
+      "252150532D41646F62652D322E30",
+      [
+        "ps"
+      ]
+    ],
+    [
+      0,
+      "252150532D41646F62652D322E3020455053462D312E320D252543726561746F723A41646F626520496C6C7573747261746F7228544D2920312E30",
+      [
+        "ai"
+      ]
+    ],
+    [
+      0,
+      "252150532D41646F62652D322E31",
+      [
+        "ps"
+      ]
+    ],
+    [
+      0,
+      "252150532D41646F62652D332E30",
+      [
+        "ps"
+      ]
+    ],
+    [
+      0,
+      "252150532D41646F62652D332E3020455053462D322E31",
+      [
+        "eps",
+        "epsf"
+      ]
+    ],
+    [
+      0,
+      "252150532D41646F62652D332E31",
+      [
+        "ps"
+      ]
+    ],
+    [
+      0,
+      "254644462D31",
+      [
+        "fdf"
+      ]
+    ],
+    [
+      0,
+      "254C65617066726F672D",
+      [
+        "lfsc"
+      ]
+    ],
+    [
+      0,
+      "25567034250100",
+      [
+        "vp4"
+      ]
+    ],
+    [
+      0,
+      "255A436F72702053797374656D20536F6674776172652056657273696F6E",
+      [
+        "zbd"
+      ]
+    ],
+    [
+      0,
+      "2576736D250000",
+      [
+        "vp3"
+      ]
+    ],
+    [
+      0,
+      "2843484957524954455220342E",
+      [
+        "chi"
+      ]
+    ],
+    [
+      0,
+      "284578707265737350726F6A65637420",
+      [
+        "opj"
+      ]
+    ],
+    [
+      0,
+      "2E4D43414420",
+      [
+        "mcd"
+      ]
+    ],
+    [
+      0,
+      "2E4E494303003B4E656F4465736B2049636F6E2046696C6520666F726D61742C20436F7079726967687420BD203139393020477269626E696620536F667477617265",
+      [
+        "nic"
+      ]
+    ],
+    [
+      0,
+      "2E5741460000004C",
+      [
+        "waf"
+      ]
+    ],
+    [
+      0,
+      "2E7261FD0003",
+      [
+        "ra"
+      ]
+    ],
+    [
+      0,
+      "2E7261FD000400002E726134",
+      [
+        "ra"
+      ]
+    ],
+    [
+      0,
+      "2E73666600000001",
+      [
+        "sff"
+      ]
+    ],
+    [
+      0,
+      "2F2F203C212D2D203C6D64623A6D6F726B3A7A20",
+      [
+        "dat",
+        "mab",
+        "msf"
+      ]
+    ],
+    [
+      0,
+      "2F2F4D617961204153434949",
+      [
+        "ma"
+      ]
+    ],
+    [
+      0,
+      "3036333530353031383530463439323639383732393243383743353341443746",
+      [
+        "tlm",
+        "tlm3",
+        "tlm4",
+        "tlmp"
+      ]
+    ],
+    [
+      0,
+      "31BE010000AB0000000000000000",
+      [
+        "gly"
+      ]
+    ],
+    [
+      0,
+      "31BE020000AB0000000000000000",
+      [
+        "sty"
+      ]
+    ],
+    [
+      0,
+      "31BE030000AB0000000000000000",
+      [
+        "prd"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D617420202020202020203101000000",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D617420202020202020203201000000",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D617420202020202020203301000000",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D617420202020202020203401000000",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D61742020202020202035",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D61742020202020202036",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D61742020202020202037",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33442047656F6D657472792046696C6520466F726D61742020202020202038",
+      [
+        "3dm"
+      ]
+    ],
+    [
+      0,
+      "33444D46000000100000",
+      [
+        "3dmf"
+      ]
+    ],
+    [
+      0,
+      "33444D46000000100001",
+      [
+        "3dmf"
+      ]
+    ],
+    [
+      0,
+      "33444D65746166696C652028",
+      [
+        "3dmf"
+      ]
+    ],
+    [
+      0,
+      "33445363616E332E302052616E67652046696C652E",
+      [
+        "rge"
+      ]
+    ],
+    [
+      0,
+      "3530300035303000504146",
+      [
+        "paf"
+      ]
+    ],
+    [
+      0,
+      "3531303020332E394A20353130321141",
+      [
+        "tmp"
+      ]
+    ],
+    [
+      0,
+      "377ABCAF271C",
+      [
+        "7z"
+      ]
+    ],
+    [
+      0,
+      "380000005447424E",
+      [
+        "bxt",
+        "bxu"
+      ]
+    ],
+    [
+      0,
+      "384243420001",
+      [
+        "acb"
+      ]
+    ],
+    [
+      0,
+      "38425053000100000000000000",
+      [
+        "pdd",
+        "psd"
+      ]
+    ],
+    [
+      0,
+      "384250530002000000000000",
+      [
+        "psb"
+      ]
+    ],
+    [
+      0,
+      "3B2045636C6970736543726F7373776F726420776F7264206C6973740D0A3B",
+      [
+        "ewl"
+      ]
+    ],
+    [
+      0,
+      "3B2046425820",
+      [
+        "fbx"
+      ]
+    ],
+    [
+      0,
+      "3C21444F4354595045204E455453434150452D426F6F6B6D61726B2D66696C652D313E",
+      [
+        "htm",
+        "html"
+      ]
+    ],
+    [
+      0,
+      "3C3F77706C2076657273696F6E3D22312E30223F3E",
+      [
+        "wpl"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D3822207374616E64616C6F6E653D22796573223F3E0A3C21444F4354595045205245445849463E",
+      [
+        "rmd"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520583344205055424C4943202249534F2F2F57656233442F2F4454442058334420332E302F2F454E22",
+      [
+        "x3d"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520583344205055424C4943202249534F2F2F57656233442F2F4454442058334420332E312F2F454E22",
+      [
+        "x3d"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520583344205055424C4943202249534F2F2F57656233442F2F4454442058334420332E322F2F454E22",
+      [
+        "x3d"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520583344205055424C4943202249534F2F2F57656233442F2F4454442058334420332E332F2F454E22",
+      [
+        "x3d"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520616269776F7264205055424C494320222D2F2F414249534F555243452F2F4454442041574D4C20312E30205374726963742F2F454E222022687474703A2F2F7777772E616269736F757263652E636F6D2F61776D6C2E647464223E0A3C616269776F72642074656D706C6174653D2266616C736522",
+      [
+        "abw"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225554462D38223F3E0A3C21444F435459504520616269776F7264205055424C494320222D2F2F414249534F555243452F2F4454442041574D4C20312E30205374726963742F2F454E222022687474703A2F2F7777772E616269736F757263652E636F6D2F61776D6C2E647464223E0A3C616269776F72642074656D706C6174653D227472756522",
+      [
+        "awt"
+      ]
+    ],
+    [
+      0,
+      "3C3F786D6C2076657273696F6E3D22312E30223F3E0D0A3C4D4D435F436F6E736F6C6546696C6520436F6E736F6C6556657273696F6E3D22",
+      [
+        "msc"
+      ]
+    ],
+    [
+      0,
+      "3C406741724D694E403E",
+      [
+        "gmn"
+      ]
+    ],
+    [
+      0,
+      "3C423FC96A87C2CF",
+      [
+        "taf"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520322E304A3E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520332E30463E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520342E304B3E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520352E30593E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520352E35513E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520362E304A3E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520372E30483E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520382E30483E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C4D616B657246696C6520392E30483E",
+      [
+        "fm"
+      ]
+    ],
+    [
+      0,
+      "3C53435249425553",
+      [
+        "scd",
+        "sla"
+      ]
+    ],
+    [
+      0,
+      "3C73746174615F6474613E3C6865616465723E3C72656C656173653E3131373C2F72656C656173653E",
+      [
+        "dta"
+      ]
+    ],
+    [
+      0,
+      "3C73746174615F6474613E3C6865616465723E3C72656C656173653E3131383C2F72656C656173653E",
+      [
+        "dta"
+      ]
+    ],
+    [
+      0,
+      "3D3D3D3D3D3D3D3D3D3D3D3D3D3D3D3E3E3E3E3E20584C4434204752415048494320444154412020444F43554D454E54203C3C3C3C3C3D3D3D3D3D3D3D3D3D3D3D3D3D3D3D",
+      [
+        "q4d"
+      ]
+    ],
+    [
+      0,
+      "3D79626567696E206C696E653D",
+      [
+        "yenc"
+      ]
+    ],
+    [
+      0,
+      "40436F72656C424D460A0D436F72656C20436F72706F726174696F6E0A0D",
+      [
+        "bmf"
+      ]
+    ],
+    [
+      0,
+      "41264C2D00417274732026204C65747465727320",
+      [
+        "ged"
+      ]
+    ],
+    [
+      0,
+      "41325232FF0A0D0A",
+      [
+        "a2r"
+      ]
+    ],
+    [
+      0,
+      "41325233FF0A0D0A",
+      [
+        "a2r"
+      ]
+    ],
+    [
+      0,
+      "414249460065",
+      [
+        "abif"
+      ]
+    ],
+    [
+      0,
+      "4143312E3430",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "4143312E3530",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303032",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303033",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303034",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303036",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303039",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303132",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303134",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303135",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303138",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "4143313032310000",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "4143313032340000",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303237",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "414331303332",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "4143322E3130",
+      [
+        "dwg"
+      ]
+    ],
+    [
+      0,
+      "41433444426F6479",
+      [
+        "b3d"
+      ]
+    ],
+    [
+      0,
+      "414341440D0A414349530D0A4175746F4341440D0A4175746F43444D0D0A4175746F6465736B0D0A4175746F45444D0D0A4175746F466C69780D0A4175746F4C617468650D0A4175746F4C4953500D0A4175746F53686164650D0A4175746F536B657463680D0A4175746F536F6C69640D0A4175746F537572660D0A4175746F566973696F6E0D0A",
+      [
+        "cus"
+      ]
+    ],
+    [
+      0,
+      "41444352595054",
+      [
+        "ad1",
+        "ad2",
+        "ad3",
+        "ad4",
+        "ad5"
+      ]
+    ],
+    [
+      0,
+      "41445345474D454E54454446494C45",
+      [
+        "ad1",
+        "ad2",
+        "ad3",
+        "ad4",
+        "ad5"
+      ]
+    ],
+    [
+      0,
+      "41464631300D0A00",
+      [
+        "aff"
+      ]
+    ],
+    [
+      0,
+      "41495846000017F80100001400000800",
+      [
+        "aix"
+      ]
+    ],
+    [
+      0,
+      "414D495F4D45544146494C455F464F524D41542056455253494F4E",
+      [
+        "sdw"
+      ]
+    ],
+    [
+      0,
+      "415345460001",
+      [
+        "ase"
+      ]
+    ],
+    [
+      0,
+      "4153544D2D453537",
+      [
+        "e57"
+      ]
+    ],
+    [
+      0,
+      "4153594C554D204D7573696320466F726D6174",
+      [
+        "amf"
+      ]
+    ],
+    [
+      0,
+      "4154434F2D434946",
+      [
+        "cif"
+      ]
+    ],
+    [
+      0,
+      "417274732026204C65747465727320",
+      [
+        "ged"
+      ]
+    ],
+    [
+      0,
+      "4175746F434144203230303020426174636820506C6F74204C6973742046696C65",
+      [
+        "bp3"
+      ]
+    ],
+    [
+      0,
+      "4175746F4341442042696E61727920445846",
+      [
+        "dxf"
+      ]
+    ],
+    [
+      0,
+      "4175746F43414420457874656E64656420426174636820506C6F74204C697374",
+      [
+        "bp2",
+        "bpl"
+      ]
+    ],
+    [
+      0,
+      "4175746F43414420536C6964650D0A1A00",
+      [
+        "sld"
+      ]
+    ],
+    [
+      0,
+      "4175746F43414420536C696465204C69627261727920",
+      [
+        "slb"
+      ]
+    ],
+    [
+      0,
+      "4175746F53686164652052656E646572696E6720536C6964650D0A5772697474656E2062793A",
+      [
+        "rnd"
+      ]
+    ],
+    [
+      0,
+      "41CEAE1940060000",
+      [
+        "ain"
+      ]
+    ],
+    [
+      0,
+      "4237443042443932344135383432343841373735414341373132464334303834",
+      [
+        "tlm",
+        "tlm3",
+        "tlm4",
+        "tlmp"
+      ]
+    ],
+    [
+      0,
+      "424B4E41532020312E30",
+      [
+        "bknas"
+      ]
+    ],
+    [
+      0,
+      "43232B44A4434DA5486472",
+      [
+        "rtd",
+        "rtt"
+      ]
+    ],
+    [
+      0,
+      "432D576F72746879202852292048656C70204C696272617269616E20446174612046696C652056657273696F6E",
+      [
+        "dat",
+        "dta",
+        "hlp"
+      ]
+    ],
+    [
+      0,
+      "4336342D544150452D524157",
+      [
+        "tap"
+      ]
+    ],
+    [
+      0,
+      "433634532074617065",
+      [
+        "t64"
+      ]
+    ],
+    [
+      0,
+      "43414B4557414C4B1A",
+      [
+        "wrk"
+      ]
+    ],
+    [
+      0,
+      "434452434F4D5031",
+      [
+        "cdx",
+        "cjw"
+      ]
+    ],
+    [
+      0,
+      "434452434F4D5032",
+      [
+        "cpx"
+      ]
+    ],
+    [
+      0,
+      "4349010011141110",
+      [
+        "cif"
+      ]
+    ],
+    [
+      0,
+      "434F4B4520666F726D61742E",
+      [
+        "tg1"
+      ]
+    ],
+    [
+      0,
+      "434F4E464947204441544120464F52204150504C4554204546464543545320464143544F5259",
+      [
+        "data"
+      ]
+    ],
+    [
+      0,
+      "434F4F4C4E455353",
+      [
+        "ses"
+      ]
+    ],
+    [
+      0,
+      "434F52574156",
+      [
+        "wi",
+        "wvl"
+      ]
+    ],
+    [
+      0,
+      "434F56455220454449544F52",
+      [
+        "ncd"
+      ]
+    ],
+    [
+      0,
+      "4350543746494C45",
+      [
+        "cpt"
+      ]
+    ],
+    [
+      0,
+      "4350543846494C45",
+      [
+        "cpt"
+      ]
+    ],
+    [
+      0,
+      "4350543946494C45",
+      [
+        "cpt"
+      ]
+    ],
+    [
+      0,
+      "43616C6967617269205630302E303141",
+      [
+        "cob",
+        "scn"
+      ]
+    ],
+    [
+      0,
+      "43616C6967617269205630302E303142",
+      [
+        "cob",
+        "scn"
+      ]
+    ],
+    [
+      0,
+      "437265617469766520566F6963652046696C65",
+      [
+        "voc"
+      ]
+    ],
+    [
+      0,
+      "44414953592D444F54204E4C5120464F4E54",
+      [
+        "nlq"
+      ]
+    ],
+    [
+      0,
+      "444453207C000000",
+      [
+        "dds"
+      ]
+    ],
+    [
+      0,
+      "445241434F01",
+      [
+        "drc"
+      ]
+    ],
+    [
+      0,
+      "445241434F02",
+      [
+        "bin",
+        "drc"
+      ]
+    ],
+    [
+      0,
+      "44594E414D4943205055424C495348455220464F4E54",
+      [
+        "fnt"
+      ]
+    ],
+    [
+      0,
+      "44594E414D4943205055424C49534845522053435245454E",
+      [
+        "pct"
+      ]
+    ],
+    [
+      0,
+      "4483F9F8F8F9F9F911FAF8F9F8F9D9F919F9",
+      [
+        "svf"
+      ]
+    ],
+    [
+      0,
+      "454846415F4845414445525F54414700",
+      [
+        "aoi",
+        "cff",
+        "fft",
+        "gcc",
+        "img",
+        "ovr",
+        "rrd",
+        "sig",
+        "sml"
+      ]
+    ],
+    [
+      0,
+      "454E49474D412042494E4152592046494C45",
+      [
+        "mus"
+      ]
+    ],
+    [
+      0,
+      "45524441535F494D475F45585445524E414C5F524153544552",
+      [
+        "ige"
+      ]
+    ],
+    [
+      0,
+      "4554432045585020",
+      [
+        "shw"
+      ]
+    ],
+    [
+      0,
+      "455646090D0AFF00",
+      [
+        "e01"
+      ]
+    ],
+    [
+      0,
+      "456D62726F6964657279206469736B2063726561746564207573696E6720736F667477617265206C6963656E7365642066726F6D2056696B696E6720536577696E67204D616368696E65732041422C2053776564656E",
+      [
+        "mhv",
+        "phv",
+        "shv"
+      ]
+    ],
+    [
+      0,
+      "456E566973696F6E205075626C6973686572",
+      [
+        "evp"
+      ]
+    ],
+    [
+      0,
+      "458600000600",
+      [
+        "qbb"
+      ]
+    ],
+    [
+      0,
+      "464142594C4F4E5F424F4F4B5F303221",
+      [
+        "fab"
+      ]
+    ],
+    [
+      0,
+      "4646464649494949",
+      [
+        "jw",
+        "jwt"
+      ]
+    ],
+    [
+      0,
+      "46494E414C4520504552464F524D414E4345204153534553534D454E54",
+      [
+        "fpa"
+      ]
+    ],
+    [
+      0,
+      "4653504103000000",
+      [
+        "psf"
+      ]
+    ],
+    [
+      0,
+      "46554A4946494C4D4343442D52415720",
+      [
+        "raf"
+      ]
+    ],
+    [
+      0,
+      "46696C6520466F726D61743D4D616343617074696F6E5F4D4343205631",
+      [
+        "mcc"
+      ]
+    ],
+    [
+      0,
+      "46696C6520466F726D61743D4D616343617074696F6E5F4D4343205632",
+      [
+        "mcc"
+      ]
+    ],
+    [
+      0,
+      "4741524D494E204249544D4150203031",
+      [
+        "srf"
+      ]
+    ],
+    [
+      0,
+      "4743522D3135343100",
+      [
+        "g41",
+        "g64",
+        "g71"
+      ]
+    ],
+    [
+      0,
+      "4747554601000000",
+      [
+        "gguf"
+      ]
+    ],
+    [
+      0,
+      "4747554602000000",
+      [
+        "gguf"
+      ]
+    ],
+    [
+      0,
+      "4747554603000000",
+      [
+        "gguf"
+      ]
+    ],
+    [
+      0,
+      "47494D502050616C65747465",
+      [
+        "gpl"
+      ]
+    ],
+    [
+      0,
+      "48444D5630313030",
+      [
+        "clpi",
+        "cpi"
+      ]
+    ],
+    [
+      0,
+      "484D492D4D494449534F4E47303631353935",
+      [
+        "hmi"
+      ]
+    ],
+    [
+      0,
+      "484D4D535953205061636B46696C650A1A000000000000000000000000000000",
+      [
+        "pak"
+      ]
+    ],
+    [
+      0,
+      "48575020446F63756D656E742046696C652056332E3030201A0102030405",
+      [
+        "hwp"
+      ]
+    ],
+    [
+      0,
+      "4858434846455633",
+      [
+        "hfe"
+      ]
+    ],
+    [
+      0,
+      "4858435049434645",
+      [
+        "hfe"
+      ]
+    ],
+    [
+      0,
+      "4878435F53747265616D5F496D616765",
+      [
+        "hfe"
+      ]
+    ],
+    [
+      0,
+      "4949020101002600",
+      [
+        "pp4"
+      ]
+    ],
+    [
+      0,
+      "49491A0000004845415043434452",
+      [
+        "crw"
+      ]
+    ],
+    [
+      0,
+      "49492A001000000043520200",
+      [
+        "cr2"
+      ]
+    ],
+    [
+      0,
+      "49492B0008000000",
+      [
+        "btf",
+        "tf8",
+        "tif"
+      ]
+    ],
+    [
+      0,
+      "49492B00080000001000000000000000",
+      [
+        "zif"
+      ]
+    ],
+    [
+      0,
+      "4949494954776152",
+      [
+        "cap",
+        "capture"
+      ]
+    ],
+    [
+      0,
+      "4949524F08000000",
+      [
+        "orf"
+      ]
+    ],
+    [
+      0,
+      "4949525308000000",
+      [
+        "orf"
+      ]
+    ],
+    [
+      0,
+      "494955001800000088E774D8",
+      [
+        "rw2"
+      ]
+    ],
+    [
+      0,
+      "494E445830313030",
+      [
+        "bdm",
+        "bdmv"
+      ]
+    ],
+    [
+      0,
+      "49534F2D31303330332D32313B",
+      [
+        "p21",
+        "step",
+        "stp"
+      ]
+    ],
+    [
+      0,
+      "4953504C464F5300010500",
+      [
+        "fos"
+      ]
+    ],
+    [
+      0,
+      "49544F4C49544C53",
+      [
+        "lit"
+      ]
+    ],
+    [
+      0,
+      "4A4153432042524F57532046494C4500",
+      [
+        "jbf"
+      ]
+    ],
+    [
+      0,
+      "4A454F4C2E4E4D52",
+      [
+        "jdf"
+      ]
+    ],
+    [
+      0,
+      "4A4946393961",
+      [
+        "jif"
+      ]
+    ],
+    [
+      0,
+      "4C0000000114020000000000C000000000000046",
+      [
+        "lnk"
+      ]
+    ],
+    [
+      0,
+      "4C00520046000000",
+      [
+        "lrf"
+      ]
+    ],
+    [
+      0,
+      "4C4D3839353300",
+      [
+        "f01",
+        "s01",
+        "u01",
+        "w01"
+      ]
+    ],
+    [
+      0,
+      "4C4D554400000100",
+      [
+        "lmd",
+        "lmu"
+      ]
+    ],
+    [
+      0,
+      "4C5046200001",
+      [
+        "anm"
+      ]
+    ],
+    [
+      0,
+      "4C504B204C6963656E7365205061636B6167650D0A0D",
+      [
+        "lpk"
+      ]
+    ],
+    [
+      0,
+      "4C5452490100",
+      [
+        "cmp"
+      ]
+    ],
+    [
+      0,
+      "4C5646090D0AFF00",
+      [
+        "l01"
+      ]
+    ],
+    [
+      0,
+      "4C572056455253494F4E2031",
+      [
+        "lw",
+        "lw1"
+      ]
+    ],
+    [
+      0,
+      "4C57464F524D4154205632",
+      [
+        "lw2"
+      ]
+    ],
+    [
+      0,
+      "4C57464F524D4154205633",
+      [
+        "lw3"
+      ]
+    ],
+    [
+      0,
+      "4C57464F524D4154205634",
+      [
+        "lw4"
+      ]
+    ],
+    [
+      0,
+      "4C656F207A6F6E6520666F726D617420",
+      [
+        "leo"
+      ]
+    ],
+    [
+      0,
+      "4C696F6E706F75626E6B",
+      [
+        "mbk"
+      ]
+    ],
+    [
+      0,
+      "4D414B4930314120",
+      [
+        "mag",
+        "max",
+        "mki"
+      ]
+    ],
+    [
+      0,
+      "4D414B4930314220",
+      [
+        "mag",
+        "max",
+        "mki"
+      ]
+    ],
+    [
+      0,
+      "4D414B49303220",
+      [
+        "mag",
+        "max",
+        "mki"
+      ]
+    ],
+    [
+      0,
+      "4D454449412044455343524950544F52",
+      [
+        "mds"
+      ]
+    ],
+    [
+      0,
+      "4D4C53444F43",
+      [
+        "ban",
+        "cal",
+        "car",
+        "let",
+        "sig"
+      ]
+    ],
+    [
+      0,
+      "4D4D002B00080000",
+      [
+        "btf",
+        "tf8",
+        "tif"
+      ]
+    ],
+    [
+      0,
+      "4D4D4D4D52617754",
+      [
+        "cap",
+        "capture"
+      ]
+    ],
+    [
+      0,
+      "4D4D4F5200000008",
+      [
+        "orf"
+      ]
+    ],
+    [
+      0,
+      "4D4F424A30313030",
+      [
+        "bdm",
+        "bdmv"
+      ]
+    ],
+    [
+      0,
+      "4D4F4F46FF0A0D0A",
+      [
+        "moof"
+      ]
+    ],
+    [
+      0,
+      "4D4F564900000003",
+      [
+        "movie",
+        "mv"
+      ]
+    ],
+    [
+      0,
+      "4D4F5843454C",
+      [
+        "mxl"
+      ]
+    ],
+    [
+      0,
+      "4D504C5330313030",
+      [
+        "mpl",
+        "mpls"
+      ]
+    ],
+    [
+      0,
+      "4D504C5330323030",
+      [
+        "mpl",
+        "mpls"
+      ]
+    ],
+    [
+      0,
+      "4D53465402000100",
+      [
+        "tlb"
+      ]
+    ],
+    [
+      0,
+      "4D53584D4947",
+      [
+        "mig"
+      ]
+    ],
+    [
+      0,
+      "4D535F504C2D2D30",
+      [
+        "pal"
+      ]
+    ],
+    [
+      0,
+      "4D535F564F4943450000005001020000534F4E5920434F52504F524154494F4E",
+      [
+        "dvf",
+        "msv"
+      ]
+    ],
+    [
+      0,
+      "4D565F41532D2D30",
+      [
+        "mat"
+      ]
+    ],
+    [
+      0,
+      "4D616343617074696F6E5F434341",
+      [
+        "cca"
+      ]
+    ],
+    [
+      0,
+      "4D6963726F53746174696F6E205265736F757263652046696C65202D",
+      [
+        "rsc"
+      ]
+    ],
+    [
+      0,
+      "4D6963726F736F667420432F432B2B204D534620372E3030",
+      [
+        "pdb"
+      ]
+    ],
+    [
+      0,
+      "4D6963726F736F667420432F432B2B2070726F6772616D20646174616261736520322E3030",
+      [
+        "pdb"
+      ]
+    ],
+    [
+      0,
+      "4D696E6974616220506F727461626C6520576F726B7368656574",
+      [
+        "mtp"
+      ]
+    ],
+    [
+      0,
+      "4E52524430303032",
+      [
+        "nrrd"
+      ]
+    ],
+    [
+      0,
+      "4E52524430303033",
+      [
+        "nrrd"
+      ]
+    ],
+    [
+      0,
+      "4E52524430303034",
+      [
+        "nrrd"
+      ]
+    ],
+    [
+      0,
+      "4E52524430303035",
+      [
+        "nrrd"
+      ]
+    ],
+    [
+      0,
+      "4E656D6F20466900",
+      [
+        "cmo",
+        "nmo",
+        "nms",
+        "vmo"
+      ]
+    ],
+    [
+      0,
+      "4E657457617265204C6F616461626C65204D6F64756C651A04",
+      [
+        "nlm"
+      ]
+    ],
+    [
+      0,
+      "4EF546E96CE5",
+      [
+        "bxy",
+        "sdk",
+        "shk"
+      ]
+    ],
+    [
+      0,
+      "4F4B5441534F4E47",
+      [
+        "okt"
+      ]
+    ],
+    [
+      0,
+      "4F6767530002",
+      [
+        "ogg",
+        "ogv",
+        "opus",
+        "spx"
+      ]
+    ],
+    [
+      0,
+      "5041424C4F205041434B454420504943545552453A2047726F7570652043444E44200D0A",
+      [
+        "pa3",
+        "ppp"
+      ]
+    ],
+    [
+      0,
+      "5041460033303000333030",
+      [
+        "paf"
+      ]
+    ],
+    [
+      0,
+      "5041460033303000343030",
+      [
+        "paf"
+      ]
+    ],
+    [
+      0,
+      "5043464647524134",
+      [
+        "pzf"
+      ]
+    ],
+    [
+      0,
+      "5043464647524146",
+      [
+        "pzm"
+      ]
+    ],
+    [
+      0,
+      "5046460007020006",
+      [
+        "pff"
+      ]
+    ],
+    [
+      0,
+      "50494146494C4556455253494F4E5F322E302C435442564552312C636F6D70726573730D0A706D7A6C6962636F646563",
+      [
+        "ctb"
+      ]
+    ],
+    [
+      0,
+      "50494146494C4556455253494F4E5F322E302C504333564552312C636F6D70726573730D0A706D7A6C6962636F646563",
+      [
+        "pc3"
+      ]
+    ],
+    [
+      0,
+      "50494146494C4556455253494F4E5F322E302C535442564552312C636F6D70726573730D0A706D7A6C6962636F646563",
+      [
+        "stb"
+      ]
+    ],
+    [
+      0,
+      "504943DC3030",
+      [
+        "pic"
+      ]
+    ],
+    [
+      0,
+      "504B05060000",
+      [
+        "zip"
+      ]
+    ],
+    [
+      0,
+      "505055424949",
+      [
+        "pp5"
+      ]
+    ],
+    [
+      0,
+      "505344656C757865",
+      [
+        "pcc",
+        "pda",
+        "pdb",
+        "pdc",
+        "pdg",
+        "pdl",
+        "pds"
+      ]
+    ],
+    [
+      0,
+      "5053494400010076",
+      [
+        "psid",
+        "sid"
+      ]
+    ],
+    [
+      0,
+      "50544D5F312E320A50544D5F464F524D41545F",
+      [
+        "ptm"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000300",
+      [
+        "psp"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000400",
+      [
+        "psp"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000500",
+      [
+        "psp"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000600",
+      [
+        "psp",
+        "pspimage"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000700",
+      [
+        "psp",
+        "pspimage"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000800",
+      [
+        "pspimage"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000900",
+      [
+        "pspimage"
+      ]
+    ],
+    [
+      0,
+      "5061696E742053686F702050726F20496D6167652046696C650A1A00000000000A00",
+      [
+        "pspimage"
+      ]
+    ],
+    [
+      0,
+      "50726161745069637475726546696C65",
+      [
+        "prapic"
+      ]
+    ],
+    [
+      0,
+      "5072696E7453686F7044656C757865",
+      [
+        "pcc",
+        "pda",
+        "pdb",
+        "pdc",
+        "pdg",
+        "pdl",
+        "pds"
+      ]
+    ],
+    [
+      0,
+      "507269766174654469736B205669727475616C204469736B",
+      [
+        "hdr",
+        "vol"
+      ]
+    ],
+    [
+      0,
+      "5153706C61743131",
+      [
+        "qs"
+      ]
+    ],
+    [
+      0,
+      "5157205665722E20332E30302E303020",
+      [
+        "qst"
+      ]
+    ],
+    [
+      0,
+      "524441320A410A",
+      [
+        "rdata"
+      ]
+    ],
+    [
+      0,
+      "524458320A580A",
+      [
+        "rdata"
+      ]
+    ],
+    [
+      0,
+      "5245564F32373030",
+      [
+        "livecode",
+        "rev"
+      ]
+    ],
+    [
+      0,
+      "5245564F35353030",
+      [
+        "livecode",
+        "rev"
+      ]
+    ],
+    [
+      0,
+      "5245564F37303030",
+      [
+        "livecode",
+        "rev"
+      ]
+    ],
+    [
+      0,
+      "5245564F38313030",
+      [
+        "livecode",
+        "rev"
+      ]
+    ],
+    [
+      0,
+      "5246497B646174653A",
+      [
+        "rfi"
+      ]
+    ],
+    [
+      0,
+      "524946462400000043444441666D742018",
+      [
+        "cda"
+      ]
+    ],
+    [
+      0,
+      "524D4E2E4C4F454A",
+      [
+        "jdf"
+      ]
+    ],
+    [
+      0,
+      "524F462046444220",
+      [
+        "pla",
+        "pln"
+      ]
+    ],
+    [
+      0,
+      "525352430D0A00034C56494E4C425657",
+      [
+        "vi",
+        "vim",
+        "vit"
+      ]
+    ],
+    [
+      0,
+      "5255552043524F53532053595354454D204D415020464F524D4154",
+      [
+        "csf",
+        "map"
+      ]
+    ],
+    [
+      0,
+      "526172211A070100",
+      [
+        "rar"
+      ]
+    ],
+    [
+      0,
+      "5344533200020002",
+      [
+        "sds"
+      ]
+    ],
+    [
+      0,
+      "534657393441",
+      [
+        "sfw"
+      ]
+    ],
+    [
+      0,
+      "534657393841",
+      [
+        "sfw"
+      ]
+    ],
+    [
+      0,
+      "534D4152544452570180",
+      [
+        "sdr"
+      ]
+    ],
+    [
+      0,
+      "534E4150204D61696E20646174612066696C65",
+      [
+        "mdf"
+      ]
+    ],
+    [
+      0,
+      "534E41502050726F63657373656420646174612066696C65",
+      [
+        "snpdf"
+      ]
+    ],
+    [
+      0,
+      "534F554E442053414D504C452044415441",
+      [
+        "smp"
+      ]
+    ],
+    [
+      0,
+      "53514C69746520666F726D6174203300",
+      [
+        "db",
+        "db3",
+        "sqlite",
+        "sqlite3"
+      ]
+    ],
+    [
+      0,
+      "535646207631",
+      [
+        "svf"
+      ]
+    ],
+    [
+      0,
+      "535646207632",
+      [
+        "svf"
+      ]
+    ],
+    [
+      0,
+      "5356520800000001EC",
+      [
+        "svr"
+      ]
+    ],
+    [
+      0,
+      "5363656E61726973745F534343",
+      [
+        "scc"
+      ]
+    ],
+    [
+      0,
+      "536F6674776172653630320D0A43616C6336303220762E312E303020546162756C6B61",
+      [
+        "bak",
+        "tc6"
+      ]
+    ],
+    [
+      0,
+      "536F6674776172653630320D0A43616C6336303220762E312E303020576F726B5370616365",
+      [
+        "pc6"
+      ]
+    ],
+    [
+      0,
+      "536F6674776172653630320D0A43616C6336303220762E312E35312047726166",
+      [
+        "gc6"
+      ]
+    ],
+    [
+      0,
+      "536F6674776172653630320D0A43616C6336303220762E312E353120546162756C",
+      [
+        "bak",
+        "tc6"
+      ]
+    ],
+    [
+      0,
+      "536F6674776172653630320D0A43616C6336303220762E312E353120576F726B53706163",
+      [
+        "pc6"
+      ]
+    ],
+    [
+      0,
+      "537065637472616C20446174612046696C65",
+      [
+        "spa"
+      ]
+    ],
+    [
+      0,
+      "5374756666497420",
+      [
+        "sit"
+      ]
+    ],
+    [
+      0,
+      "5449445830313030",
+      [
+        "tid"
+      ]
+    ],
+    [
+      0,
+      "5545462046696C652100",
+      [
+        "uef"
+      ]
+    ],
+    [
+      0,
+      "5649533030301A",
+      [
+        "msg",
+        "plx"
+      ]
+    ],
+    [
+      0,
+      "564F5820960000004D41494E",
+      [
+        "vox"
+      ]
+    ],
+    [
+      0,
+      "56694742651A",
+      [
+        "max"
+      ]
+    ],
+    [
+      0,
+      "566947436A1A",
+      [
+        "max"
+      ]
+    ],
+    [
+      0,
+      "566947456D1A",
+      [
+        "max"
+      ]
+    ],
+    [
+      0,
+      "566947466B1A",
+      [
+        "max"
+      ]
+    ],
+    [
+      0,
+      "566A4344303130300403020100000000000000000000",
+      [
+        "cdx"
+      ]
+    ],
+    [
+      0,
+      "574F524B53484545542053544F524544204259204D494E49544142",
+      [
+        "mtw"
+      ]
+    ],
+    [
+      0,
+      "574F5A31FF0A0D0A",
+      [
+        "woz"
+      ]
+    ],
+    [
+      0,
+      "574F5A32FF0A0D0A",
+      [
+        "woz"
+      ]
+    ],
+    [
+      0,
+      "57696E4156412020",
+      [
+        "swa"
+      ]
+    ],
+    [
+      0,
+      "576F726450726F0000000000000000004C5750370000000000000000000000000000FFFFFFFF000000002E",
+      [
+        "lwp"
+      ]
+    ],
+    [
+      0,
+      "58415241A3A30D0A",
+      [
+        "xar"
+      ]
+    ],
+    [
+      0,
+      "584D465F322E303000000002",
+      [
+        "mxmf"
+      ]
+    ],
+    [
+      0,
+      "5A42727573682046696C652E",
+      [
+        "zmt"
+      ]
+    ],
+    [
+      0,
+      "5A495352415746494C45",
+      [
+        "czi"
+      ]
+    ],
+    [
+      0,
+      "5A4F4F4D2048352070726A65637466696C65",
+      [
+        "hprj"
+      ]
+    ],
+    [
+      0,
+      "5A4F4F4D2048362070726A65637466696C65",
+      [
+        "hprj"
+      ]
+    ],
+    [
+      0,
+      "5A5854617065211A01",
+      [
+        "tzx"
+      ]
+    ],
+    [
+      0,
+      "5A7958454C02",
+      [
+        "ad2",
+        "zvd",
+        "zyx"
+      ]
+    ],
+    [
+      0,
+      "5B4152434558504C4F5245525D",
+      [
+        "aep"
+      ]
+    ],
+    [
+      0,
+      "5B436C6F6E6543445D",
+      [
+        "ccd"
+      ]
+    ],
+    [
+      0,
+      "5B436F6E74656E745F54797065735D2E786D6C20A2",
+      [
+        "aar"
+      ]
+    ],
+    [
+      0,
+      "5B4D61696E5D0D0A44756D70456E74726965733D",
+      [
+        "dmp"
+      ]
+    ],
+    [
+      0,
+      "5B5452494D20436F6E74657874205265666572656E63655D",
+      [
+        "tr5",
+        "txt"
+      ]
+    ],
+    [
+      0,
+      "5B5749465D0D0A56657273696F6E3D312E31",
+      [
+        "wif"
+      ]
+    ],
+    [
+      0,
+      "5C31637720332E",
+      [
+        "chi"
+      ]
+    ],
+    [
+      0,
+      "5F434435100000001A0003",
+      [
+        "cd5"
+      ]
+    ],
+    [
+      0,
+      "614C755A0000436F707972696768742028632920313939302D3139393920537469726C696E6720546563686E6F6C6F676965732C204C74642E",
+      [
+        "inx"
+      ]
+    ],
+    [
+      0,
+      "614C755A0000436F707972696768742028632920313939302D3230303220496E7374616C6C536869656C6420536F66747761726520436F72702E",
+      [
+        "inx"
+      ]
+    ],
+    [
+      0,
+      "61736B53616D0000",
+      [
+        "ask"
+      ]
+    ],
+    [
+      0,
+      "61736B5769530000",
+      [
+        "ask"
+      ]
+    ],
+    [
+      0,
+      "61736B7734300000",
+      [
+        "ask"
+      ]
+    ],
+    [
+      0,
+      "61736B77696E0000",
+      [
+        "ask"
+      ]
+    ],
+    [
+      0,
+      "62706C6973743030",
+      [
+        "aae",
+        "ezdraw",
+        "imovieproj",
+        "nib",
+        "plist"
+      ]
+    ],
+    [
+      0,
+      "6274736E6F6F7000",
+      [
+        "log"
+      ]
+    ],
+    [
+      0,
+      "636166660001000064657363",
+      [
+        "caf"
+      ]
+    ],
+    [
+      0,
+      "64424153452049562047656E657269632044657369676E2046696C652056657273696F6E20312E30",
+      [
+        "frm"
+      ]
+    ],
+    [
+      0,
+      "6661726266656C64",
+      [
+        "ff"
+      ]
+    ],
+    [
+      0,
+      "666F726D61742D76657273696F6E3A20312E32",
+      [
+        "obo"
+      ]
+    ],
+    [
+      0,
+      "67696D702078636620",
+      [
+        "xcf"
+      ]
+    ],
+    [
+      0,
+      "676C544602000000",
+      [
+        "glb"
+      ]
+    ],
+    [
+      0,
+      "6D617073666F7267652062696E617279204F534D",
+      [
+        "map"
+      ]
+    ],
+    [
+      0,
+      "6D727472697820696D616765",
+      [
+        "mif"
+      ]
+    ],
+    [
+      0,
+      "6E75742F6D756C74696D6564696120636F6E7461696E6572",
+      [
+        "nut"
+      ]
+    ],
+    [
+      0,
+      "727473703A2F2F",
+      [
+        "ram"
+      ]
+    ],
+    [
+      0,
+      "736E6F6F7000000000000002",
+      [
+        "snoop"
+      ]
+    ],
+    [
+      0,
+      "737263646F6369643A",
+      [
+        "cal"
+      ]
+    ],
+    [
+      0,
+      "746D38395053",
+      [
+        "da4",
+        "psc"
+      ]
+    ],
+    [
+      0,
+      "78617221001C",
+      [
+        "xar"
+      ]
+    ],
+    [
+      0,
+      "79A600004949494938",
+      [
+        "pcb",
+        "pcc",
+        "pce",
+        "pcp",
+        "pda",
+        "pdb",
+        "pdc",
+        "pdg",
+        "pdl",
+        "pdp",
+        "pds",
+        "pho",
+        "ppi",
+        "pso"
+      ]
+    ],
+    [
+      0,
+      "7B5C707764325C616E7369",
+      [
+        "psw",
+        "pwd"
+      ]
+    ],
+    [
+      0,
+      "7F454C46010101",
+      [
+        "elf",
+        "o"
+      ]
+    ],
+    [
+      0,
+      "7F454C46010201",
+      [
+        "elf",
+        "o"
+      ]
+    ],
+    [
+      0,
+      "7F454C46020101",
+      [
+        "elf",
+        "o"
+      ]
+    ],
+    [
+      0,
+      "7F454C46020201",
+      [
+        "elf",
+        "o"
+      ]
+    ],
+    [
+      0,
+      "884047590C0B1B0B0001010201010501",
+      [
+        "afx"
+      ]
+    ],
+    [
+      0,
+      "894844460D0A1A0A00",
+      [
+        "h5",
+        "hdf",
+        "hdf5",
+        "nc"
+      ]
+    ],
+    [
+      0,
+      "894844460D0A1A0A01",
+      [
+        "h5",
+        "hdf",
+        "hdf5",
+        "nc"
+      ]
+    ],
+    [
+      0,
+      "894844460D0A1A0A02",
+      [
+        "h5",
+        "hdf",
+        "hdf5",
+        "nc"
+      ]
+    ],
+    [
+      0,
+      "934E554D5059",
+      [
+        "npy"
+      ]
+    ],
+    [
+      0,
+      "A70220A0E5A90A8D",
+      [
+        "spy"
+      ]
+    ],
+    [
+      0,
+      "AB4B5458203131BB0D0A1A0A",
+      [
+        "ktx"
+      ]
+    ],
+    [
+      0,
+      "ACED00057372001B67656F6765627261",
+      [
+        "geo"
+      ]
+    ],
+    [
+      0,
+      "BAFED54601001122",
+      [
+        "ndt"
+      ]
+    ],
+    [
+      0,
+      "C1E2C3C9C940E2D7E2E240D7D6D9E340C6C9D3C540404040404040404040404040404040404040404153434949205350535320504F52542046494C4520202020202020202020202020202020202020200D0A30303030302D303030302D303030302D303030302D2D2D2D2D2D2D2D2D2D2D2D2D2D2D2D2D2D2D2D2133232929303330333330302F32343026292C2530303030303030303030303030303030303030300D0A303230303030322732323027262933303030233030303030303030303030303030303030",
+      [
+        "por"
+      ]
+    ],
+    [
+      0,
+      "CFAD12FEC5FD746F66E3D1119A4E00C04FA309D405000000050000",
+      [
+        "dbx"
+      ]
+    ],
+    [
+      0,
+      "CFAD12FEC6FD746F66E3D1119A4E00C04FA309D405000000050000",
+      [
+        "dbx"
+      ]
+    ],
+    [
+      0,
+      "E4525C7B8CD8A74DAEB15378D02996D3",
+      [
+        "one"
+      ]
+    ],
+    [
+      0,
+      "E80300000B00000041422E504F442E322E3000E803008000000000",
+      [
+        "pod"
+      ]
+    ],
+    [
+      0,
+      "EB7690455846415420202000",
+      [
+        "img"
+      ]
+    ],
+    [
+      0,
+      "EDABEEDB0300",
+      [
+        "rpm"
+      ]
+    ],
+    [
+      0,
+      "EDDEAD0B02000000",
+      [
+        "ppt"
+      ]
+    ],
+    [
+      0,
+      "EDDEAD0B03000000",
+      [
+        "ppt"
+      ]
+    ],
+    [
+      0,
+      "EFBBBF2356657273696F6E20",
+      [
+        "trelby"
+      ]
+    ],
+    [
+      0,
+      "F03F46554E5041494E5420284D542920",
+      [
+        "fp2",
+        "fun",
+        "vic"
+      ]
+    ],
+    [
+      0,
+      "FF42494F53454D49",
+      [
+        "bdf"
+      ]
+    ],
+    [
+      0,
+      "FF55FFAAFF55FFAA",
+      [
+        "cvx",
+        "v2s",
+        "v3s",
+        "v4s",
+        "v8",
+        "vmf"
+      ]
+    ],
+    [
+      0,
+      "FFFE3C005000520058003E",
+      [
+        "prx"
+      ]
+    ],
+    [
+      0,
+      "FFFEFF0E53006B0065007400630068005500700020004D006F00640065006C00",
+      [
+        "skb",
+        "skp"
+      ]
+    ],
+    [
+      1,
+      "43344443344436",
+      [
+        "c4d"
+      ]
+    ],
+    [
+      2,
+      "4D58492E204D617877656C6C20496D61676520666F726D61742E",
+      [
+        "mxi"
+      ]
+    ],
+    [
+      3,
+      "0D0A56657273696F6E3A5669766F2F312E3030",
+      [
+        "viv"
+      ]
+    ],
+    [
+      3,
+      "0D0A56657273696F6E3A5669766F2F322E3030",
+      [
+        "viv"
+      ]
+    ],
+    [
+      4,
+      "667479704D344120",
+      [
+        "m4a",
+        "m4b"
+      ]
+    ],
+    [
+      4,
+      "6674797061766966",
+      [
+        "avif"
+      ]
+    ],
+    [
+      4,
+      "6E2B32000D0A1A0A",
+      [
+        "nii"
+      ]
+    ],
+    [
+      4,
+      "6E6932000D0A1A0A",
+      [
+        "nii"
+      ]
+    ],
+    [
+      7,
+      "2A2A4143452A2A1414",
+      [
+        "ace"
+      ]
+    ],
+    [
+      7,
+      "434F4D2D45534551",
+      [
+        "esq",
+        "fil"
+      ]
+    ],
+    [
+      8,
+      "506F776572474658",
+      [
+        "pgr"
+      ]
+    ],
+    [
+      14,
+      "566563746F72576F726B73203130",
+      [
+        "vwx"
+      ]
+    ],
+    [
+      14,
+      "566563746F72576F726B73203131",
+      [
+        "vwx"
+      ]
+    ],
+    [
+      14,
+      "566563746F72576F726B732039",
+      [
+        "vwx"
+      ]
+    ],
+    [
+      16,
+      "4753543A41525400",
+      [
+        "art"
+      ]
+    ],
+    [
+      16,
+      "58494D470000",
+      [
+        "img",
+        "ximg"
+      ]
+    ],
+    [
+      16,
+      "636F6D2E70726F6A6974792E7365727665722E646174612E50726F6A65637444617461",
+      [
+        "pod"
+      ]
+    ],
+    [
+      20,
+      "2153637265616D211A",
+      [
+        "stm"
+      ]
+    ],
+    [
+      38,
+      "3C6361616D6C3A536E6F7750726F66696C6520786D6C6E733A6361616D6C3D22687474703A2F2F6361616D6C2E6F72672F536368656D61732F536E6F7750726F66696C65494143532F76362E302E3322",
+      [
+        "caaml"
+      ]
+    ],
+    [
+      60,
+      "424F4F4B4D4F4249",
+      [
+        "mobi",
+        "prc"
+      ]
+    ],
+    [
+      60,
+      "4B72796F466C7578204469736B53797374656D2C2076657273696F6E3D33",
+      [
+        "raw"
+      ]
+    ],
+    [
+      60,
+      "5445587452454164",
+      [
+        "mobi",
+        "prc"
+      ]
+    ],
+    [
+      60,
+      "76494D4756696577",
+      [
+        "pdb"
+      ]
+    ],
+    [
+      212,
+      "EFCDAB8900000300",
+      [
+        "nfo"
+      ]
+    ],
+    [
+      212,
+      "EFCDAB8901000300",
+      [
+        "sdw"
+      ]
+    ],
+    [
+      522,
+      "001102FF0C00",
+      [
+        "pct",
+        "pic",
+        "pict"
+      ]
+    ]
+  ]
+}

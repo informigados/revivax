@@ -137,6 +137,35 @@ def test_pdf_repair_restores_classic_xref(tmp_path):
     assert Path(eof_report["repaired_path"]).read_bytes() == repaired
 
 
+@pytest.mark.parametrize("compressed", [False, True])
+def test_pdf_repairs_missing_eof_after_verified_xref_stream(tmp_path, compressed):
+    header = b"%PDF-1.5\n"
+    catalog = b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+    pages = b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+    prefix = header + catalog + pages
+
+    def fixture(root_offset):
+        entries = b"".join(struct.pack(">BIH", kind, offset, generation) for kind, offset, generation in [
+            (0, 0, 65535), (1, root_offset, 0), (1, len(header) + len(catalog), 0), (1, len(prefix), 0),
+        ])
+        payload = zlib.compress(entries) if compressed else entries
+        filter_tag = b" /Filter /FlateDecode" if compressed else b""
+        return (
+            prefix + b"3 0 obj\n<< /Type /XRef /Size 4 /W [1 4 2] /Root 1 0 R /Length "
+            + str(len(payload)).encode() + filter_tag + b" >>\nstream\n" + payload
+            + b"\nendstream\nendobj\nstartxref\n" + str(len(prefix)).encode() + b"\n"
+        )
+
+    source = tmp_path / "xref-stream.pdf"
+    source.write_bytes(fixture(len(header) + 1))
+    assert repair_recovered_file(source, "pdf") is None
+    data = fixture(len(header))
+    source.write_bytes(data)
+    report = repair_recovered_file(source, "pdf")
+    assert report["operation"] == "restore_pdf_eof"
+    assert Path(report["repaired_path"]).read_bytes() == data + b"%%EOF\n"
+
+
 def test_jpeg_repair_preserves_exif_and_rejects_a_missing_end(tmp_path):
     buffer = io.BytesIO()
     exif = Image.Exif()
@@ -216,6 +245,26 @@ def test_deep_raw_scan_reconstructs_gap_inside_single_png_chunk(tmp_path):
     assert scan.metadata["discovery_method"] == "heuristic_reconstruction"
     result, = FileCarver(str(tmp_path / "output")).carve_multiple(str(source), [scan])
     assert Path(result.recovered_path).read_bytes() == data
+
+
+def test_png_reconstructs_two_gaps_and_keeps_foreign_zip_discoverable(tmp_path):
+    pixels = random.Random(987).randbytes(2000)
+    compressed = zlib.compress(b"\0" + pixels)
+    head = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">2I5B", 2000, 1, 8, 0, 0, 0, 0))
+    first = head + png_chunk(b"IDAT", compressed[:467])
+    second = png_chunk(b"IDAT", compressed[467:967])
+    third = png_chunk(b"IDAT", compressed[967:]) + png_chunk(b"IEND", b"")
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, "w") as archive:
+        archive.writestr("other.txt", b"an independent file")
+    foreign = zip_buffer.getvalue()
+    source = tmp_path / "mixed.img"
+    source.write_bytes(first + bytes(512) + second + foreign.ljust(512, b"\0") + third)
+    png, archive = DiskScanner().scan_drive(str(source), ScanMode.DEEP, ["png", "zip"])
+    assert [part["gap_occupied"] for part in png.metadata["fragment_hypothesis"]] == [False, False, True]
+    assert archive.offset == 1536 and archive.size == len(foreign)
+    carved, = FileCarver(str(tmp_path / "out")).carve_multiple(str(source), [png])
+    assert Path(carved.recovered_path).read_bytes() == first + second + third
 
 
 def fragmented_zip():

@@ -61,10 +61,11 @@ Please include as much of the following as possible:
 RevivaX assumes the account and machine running it are trusted. On Windows, the dashboard can perform administrative operations when started with elevated privileges.
 
 - The web server binds to `127.0.0.1` and accepts loopback hostnames.
-- Scan and imaging operations open sources for reading. Direct raw-device access uses the Windows adapter.
+- Scan and imaging operations open sources for reading. Linux and macOS disk adapters verify device nodes and reject write destinations whose physical backing overlaps the source or cannot be established.
 - Recovery and imaging check resolved destinations for protected directories and detectable overlap with the source.
 - Recovered files are confined to the selected output folder, including its format subdirectories.
 - The SMART API validates device identifiers.
+- Release builds provision smartctl from a pinned, digest-checked upstream release. The installed app locates the bundled or system utility without fetching or running installers at startup.
 - Logs, manifests, and exported results can contain local paths or filenames. Redact those details before sharing.
 
 ## ⚠️ Out of Scope

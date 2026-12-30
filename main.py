@@ -4,6 +4,8 @@ import argparse
 import errno
 import logging
 import os
+import shutil
+import subprocess
 import sys
 import webbrowser
 from pathlib import Path
@@ -44,7 +46,7 @@ def create_local_server(port):
 
 def open_desktop(url):
     if os.name != "nt":
-        return False
+        return open_posix_desktop(url)
 
     try:
         import webview
@@ -82,6 +84,44 @@ def open_desktop(url):
     return True
 
 
+def open_posix_desktop(url):
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        import webview
+    except ImportError:
+        return open_linux_browser_window(url)
+    try:
+        webview.settings["ALLOW_DOWNLOADS"] = True
+        webview.create_window(
+            "RevivaX", url, width=1200, height=800, min_size=(360, 480),
+            maximized=True, background_color="#0b111b",
+        )
+        webview.start(private_mode=False, storage_path=str(get_runtime_root() / "webview"))
+        return True
+    except Exception:
+        logger.warning("Desktop webview unavailable.", exc_info=True)
+        return open_linux_browser_window(url)
+
+
+def open_linux_browser_window(url):
+    if not sys.platform.startswith("linux") or os.geteuid() == 0:
+        return False
+    candidates = ("chromium", "chromium-browser", "google-chrome", "microsoft-edge")
+    executable = next((path for name in candidates if (path := shutil.which(name))), None)
+    if not executable:
+        return False
+    profile = get_runtime_root() / "desktop-browser"
+    try:
+        with subprocess.Popen([
+            executable, f"--app={url}", "--start-maximized", f"--user-data-dir={profile}",
+        ]) as process:
+            return process.wait() == 0
+    except OSError:
+        logger.warning("Standalone browser window unavailable.", exc_info=True)
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="RevivaX - Sistema de recuperação de arquivos")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -105,13 +145,6 @@ def main():
 
     setup_logging()
     get_recovered_dir().mkdir(parents=True, exist_ok=True)
-
-    from core.smartctl_setup import ensure_smartctl
-
-    try:
-        ensure_smartctl()
-    except Exception:
-        logger.exception("Não foi possível preparar o monitoramento SMART.")
 
     init_managers()
     server = create_local_server(args.port)

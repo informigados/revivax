@@ -10,7 +10,7 @@
 
 <p align="left">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
-  <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/github/v/release/informigados/revivax?label=release" alt="Latest stable release"></a>
+  <a href="https://github.com/informigados/revivax/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/release-v2.0.0-0078D6" alt="RevivaX release v2.0.0"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6" alt="Windows, Linux, and macOS downloads"></a>
   <img src="https://img.shields.io/badge/backend-Flask-000000?logo=flask&logoColor=white" alt="Flask">

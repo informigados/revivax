@@ -708,6 +708,11 @@ function clearLocalScanState({ preserveControls = true } = {}) {
   lastScanProgress = null;
   state.selectedFiles.clear();
   currentSelectionFilter = 'all';
+  document.getElementById('result-query').value = '';
+  document.getElementById('result-allocation').value = 'all';
+  document.getElementById('result-discovery').value = 'all';
+  document.getElementById('result-min').value = '';
+  document.getElementById('result-max').value = '';
   currentSelectionSort = 'confidence_desc';
   currentPage = 1;
   resetRecoveryResultsPolling();
@@ -1302,7 +1307,9 @@ async function loadScanResults(jobId = state.currentJob, viewToken = activeScanV
         jobId: response.job_id || jobId || '',
         createdAt: response.created_at || '',
         partial: response.status === 'cancelled',
+        readable: response.session_readable !== false,
       };
+      document.querySelector('.result-destination').classList.toggle('hidden', !state.currentScanMeta.readable);
       displayScanResults();
       document.getElementById('scan-results')?.classList.remove('hidden');
       renderFolderScanLegend(state.currentScanMeta.scanContext);
@@ -1321,6 +1328,11 @@ pageSizeControl.addEventListener('change', () => {
   const firstVisible = (currentPage - 1) * itemsPerPage;
   itemsPerPage = Number(pageSizeControl.value);
   goToPage(Math.floor(firstVisible / itemsPerPage) + 1);
+});
+let resultSearchTimer;
+document.getElementById('result-search-filters').addEventListener('input', () => {
+  clearTimeout(resultSearchTimer);
+  resultSearchTimer = setTimeout(() => goToPage(1), 120);
 });
 
 function applySelectionFilter(cat) {
@@ -1366,7 +1378,8 @@ function displayScanResults() {
     const rawStatus = state.currentScanMeta.scanContext?.raw_fragments_status;
     const rawNote = ['unavailable', 'limited', 'incomplete'].includes(rawStatus) ? t(`raw.${rawStatus}`) : '';
     const partial = state.currentScanMeta.partial ? t('scan.partialLabel') : '';
-    const metaParts = [partial, sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt, rawNote].filter(Boolean);
+    const evidence = state.currentScanMeta.readable === false ? t('sessions.evidence') : '';
+    const metaParts = [partial, evidence, sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt, rawNote].filter(Boolean);
     resultsMeta.textContent = metaParts.join(' • ');
     resultsMeta.classList.remove('hidden');
   }
@@ -1408,6 +1421,11 @@ function displayScanResults() {
       : result.fragment_kind ? t('raw.labelShort') : translateCategory(category);
     const detectionLabel = /^(filesystem:|ntfs:|fat32:|exfat:|ext4:)/.test(result.signature_matched || '')
       ? t('catalog.metadata') : result.signature_matched === 'pronom:fixed-header' ? t('catalog.identification') : '';
+    const modified = result.modified_at ? new Date(result.modified_at) : null;
+    const date = modified && Number.isFinite(modified.getTime()) ? modified.toLocaleString(currentLang) : '';
+    const dateSource = ['ntfs', 'folder'].includes(result.modified_source) ? t(`results.date.${result.modified_source}`) : '';
+    const sourceDetails = [result.original_path || t('results.pathUnknown'),
+      date ? [date, dateSource].filter(Boolean).join(' · ') : t('results.dateUnknown')];
     const confColor = result.confidence >= 0.8 ? 'text-success' : result.confidence >= 0.5 ? 'text-warning' : 'text-danger';
     const statusIcon = result.confidence >= 0.8 ? '<i class="fas fa-check-circle text-success"></i>'
       : result.confidence >= 0.5 ? '<i class="fas fa-exclamation-circle text-warning"></i>'
@@ -1431,6 +1449,7 @@ function displayScanResults() {
           <div>
             <div class="font-medium result-filename">${escapeHtml(filename)}</div>
             <div class="text-xs text-gray-500">${escapeHtml(categoryLabel)}${detectionLabel ? ` · ${detectionLabel}` : ''}</div>
+            <div class="result-source-details" dir="auto">${escapeHtml(sourceDetails.join(' · '))}</div>
           </div>
         </div>
       </td>
@@ -1464,6 +1483,7 @@ function displayScanResults() {
     previewButton.setAttribute('aria-label', t('preview.open', { filename }));
     previewButton.onclick = () => openFilePreview(result.originalIndex);
     const recoverButton = row.querySelector('[data-recover-row]');
+    recoverButton.disabled = state.currentScanMeta?.readable === false;
     recoverButton.setAttribute('aria-label', t('recovery.recoverFile', { filename }));
     recoverButton.onclick = () => recoverSelected([result.originalIndex]);
     tbody.appendChild(row);
@@ -1550,6 +1570,7 @@ async function showFilePreview(position) {
   document.getElementById('file-preview-previous').disabled = position <= 0;
   document.getElementById('file-preview-next').disabled = position >= previewItems.length - 1;
   document.getElementById('file-preview-selected').checked = state.selectedFiles.has(result.originalIndex);
+  document.getElementById('file-preview-recover').disabled = state.currentScanMeta?.readable === false;
   previewContent.replaceChildren();
   previewContent.scrollTop = 0;
   previewStatus.textContent = t('preview.loading');
@@ -1597,6 +1618,7 @@ function renderFilePreview(preview) {
     message.textContent = t(`preview.${preview.reason}`);
     previewContent.append(message);
     previewStatus.textContent = '';
+    if (preview.reason === 'sessionUnavailable') document.getElementById('file-preview-recover').disabled = true;
   }
 }
 
@@ -1642,10 +1664,23 @@ function selectAllFiles() {
 }
 
 function getFilteredResultsWithIndex() {
-  let filtered = state.scanResults.map(result => ({ ...result, originalIndex: result.index }));
-  if (currentSelectionFilter !== 'all') {
-    filtered = filtered.filter(result => (result.category || getCategoryByExtension(result.extension)) === currentSelectionFilter);
-  }
+  const normalize = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const query = normalize(document.getElementById('result-query').value).trim().split(/\s+/).filter(Boolean);
+  const allocation = document.getElementById('result-allocation').value;
+  const discovery = document.getElementById('result-discovery').value;
+  const minSize = document.getElementById('result-min').valueAsNumber * 1024;
+  const maxSize = document.getElementById('result-max').valueAsNumber * 1024;
+  const filtered = state.scanResults.filter(result => {
+    if (currentSelectionFilter !== 'all' && (result.category || getCategoryByExtension(result.extension)) !== currentSelectionFilter) return false;
+    const kind = result.deleted === true ? 'deleted' : result.deleted === false ? 'active' : 'unknown';
+    if (allocation !== 'all' && kind !== allocation) return false;
+    const method = /^(filesystem:|ntfs:|fat32:|exfat:|ext4:)/.test(result.signature_matched) ? 'metadata' : 'carving';
+    if (discovery !== 'all' && method !== discovery) return false;
+    if (result.size < minSize || result.size > maxSize) return false;
+    if (!query.length) return true;
+    const haystack = normalize([result.filename, `.${result.extension}`, result.original_path].join(' '));
+    return query.every(term => haystack.includes(term));
+  }).map(result => ({ ...result, originalIndex: result.index }));
   filtered.sort((a, b) => {
     if (currentSelectionSort === 'confidence_desc') {
       return b.confidence - a.confidence || b.size - a.size;
@@ -1712,7 +1747,7 @@ function updateRecoverButton() {
   document.getElementById('recovery-export-alternatives').disabled = !canExportAlternatives;
   const btn = document.getElementById('btn-recover');
   if (btn) {
-    if (state.selectedFiles.size > 0) {
+    if (state.selectedFiles.size > 0 && state.currentScanMeta?.readable !== false) {
       btn.innerHTML = `<i class="fas fa-download mr-2" aria-hidden="true"></i>${t('recovery.recoverSelected')} (${state.selectedFiles.size})`;
       btn.disabled = false;
       btn.classList.remove('opacity-50', 'cursor-not-allowed');
@@ -1735,12 +1770,92 @@ function updateRecoverButton() {
     const filteredItems = getFilteredResultsWithIndex();
     const allSelected = filteredItems.length > 0
       && filteredItems.every(item => state.selectedFiles.has(item.originalIndex));
-    const baseLabel = t('recovery.selectAll');
-    allButton.textContent = allSelected ? t('recovery.clearSelection') : `${baseLabel} (${filteredItems.length})`;
+    const count = filteredItems.length;
+    allButton.textContent = t(allSelected ? 'results.clearFiltered' : 'results.selectFiltered', { count });
+    allButton.disabled = !filteredItems.length;
+    const visible = filteredItems.filter(item => state.selectedFiles.has(item.originalIndex)).length;
+    document.getElementById('result-selection-scope').textContent = state.selectedFiles.size
+      ? t('results.selectionScope', { selected: state.selectedFiles.size, visible }) : '';
   }
 }
 
+const sessionHistory = document.getElementById('session-history');
+const sessionOpen = document.getElementById('session-open');
+const sessionFile = document.getElementById('session-file');
+
+function updateSessionOpen() {
+  sessionOpen.disabled = !sessionHistory.value;
+}
+
+async function refreshSessionHistory() {
+  try {
+    const { sessions } = await apiGet('/sessions');
+    const selected = sessionHistory.value;
+    sessionHistory.replaceChildren(new Option(t('sessions.choose'), ''));
+    for (const id of sessions) {
+      const [day, hour] = id.split('_');
+      const date = new Date(`${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T${hour.slice(0, 2)}:${hour.slice(2, 4)}:${hour.slice(4)}`);
+      sessionHistory.add(new Option(date.toLocaleString(currentLang), id));
+    }
+    if (sessions.includes(selected)) sessionHistory.value = selected;
+    updateSessionOpen();
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+}
+
+async function showSavedSession(endpoint, body) {
+  const response = await apiPost(endpoint, body);
+  await resetScanState();
+  await loadScanResults(response.job_id);
+  document.getElementById('scan-results').querySelector('h2').scrollIntoView({ block: 'nearest' });
+}
+
+document.getElementById('scan-sessions').addEventListener('toggle', event => {
+  if (event.target.open) refreshSessionHistory();
+});
+sessionHistory.onchange = updateSessionOpen;
+sessionOpen.onclick = async () => {
+  sessionOpen.disabled = true;
+  try {
+    await showSavedSession('/sessions/open', { id: sessionHistory.value });
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    updateSessionOpen();
+  }
+};
+document.getElementById('session-import').onclick = () => sessionFile.click();
+sessionFile.onchange = async () => {
+  const file = sessionFile.files[0];
+  sessionFile.value = '';
+  if (!file) return;
+  if (file.size > 64 * 1024 * 1024) {
+    showToast(t('sessions.invalid'), 'error');
+    return;
+  }
+  let body;
+  try { body = JSON.parse(await file.text()); }
+  catch { showToast(t('sessions.invalid'), 'error'); return; }
+  try { await showSavedSession('/sessions/import', body); }
+  catch (error) { showToast(error.message, 'error'); }
+};
+document.getElementById('session-export').onclick = async () => {
+  try {
+    const { session } = await apiPost('/sessions/export', { job_id: state.currentJob });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(session)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `RevivaX-${session.id}.session.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+};
+
 async function recoverSelected(indices = Array.from(state.selectedFiles)) {
+  if (state.currentScanMeta?.readable === false) return;
   if (!indices.length) { showToast(t('recovery.selectAtLeastOne'), 'warning'); return; }
   const destination = document.getElementById('recovery-output-dir');
   const outputDir = destination.value.trim();

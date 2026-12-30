@@ -12,7 +12,7 @@ import json
 import logging
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from enum import Enum
 import threading
@@ -22,6 +22,7 @@ from .scanner import (
 )
 from .carver import FileCarver, CarveResult
 from .runtime_paths import get_runtime_root
+from .sessions import SESSION_ID, SESSION_VERSION, atomic_session, folder_file_matches, read_session, source_identity
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = get_runtime_root()
@@ -52,6 +53,9 @@ class RecoveryJob:
     carve_results: List[CarveResult] = None
     stats: Dict = None
     error_message: Optional[str] = None
+    scan_status: Optional[str] = None
+    session_access: str = 'live'
+    source_snapshot: Optional[Dict] = None
     
     def __post_init__(self):
         if self.scan_results is None:
@@ -71,6 +75,7 @@ class RecoveryManager:
     def __init__(self, output_dir: str = "recovered", logs_dir: str = "logs"):
         self.output_dir = self._resolve_storage_path(output_dir)
         self.logs_dir = self._resolve_storage_path(logs_dir)
+        self.sessions_dir = self.logs_dir / 'sessions'
         
         # Cria diretórios
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -316,6 +321,7 @@ class RecoveryManager:
         try:
             self._update_status(RecoveryStatus.SCANNING, "Iniciando varredura...")
 
+            job.source_snapshot = source_identity(drive_path) if isinstance(drive_path, str) else None
             options = {'include_raw_fragments': True} if include_raw_fragments else {}
             scan_results = self.scanner.scan_drive(
                 drive_path=drive_path,
@@ -337,8 +343,16 @@ class RecoveryManager:
             else:
                 self._update_status(RecoveryStatus.COMPLETED, f"Varredura concluída: {len(scan_results)} arquivos encontrados")
             
+            job.scan_status = job.status.value
             self._save_job_report(job)
-            
+            try:
+                if job.source_snapshot and job.source_snapshot != source_identity(drive_path):
+                    job.source_snapshot = None
+                if SESSION_ID.fullmatch(job.id):
+                    self.save_scan_session(job)
+            except (OSError, ValueError) as exc:
+                logger.warning("Falha ao salvar sessão da varredura: %s", exc)
+
         except Exception as e:
             logger.error(f"Erro durante varredura: {e}")
             job.status = RecoveryStatus.ERROR
@@ -405,6 +419,58 @@ class RecoveryManager:
         """Retorna job atual"""
         with self._lock:
             return self.current_job
+
+    def save_scan_session(self, job):
+        atomic_session(self.sessions_dir / f'{job.id}.json', self.scan_session_document(job))
+
+    @staticmethod
+    def scan_session_document(job):
+        return {
+            'version': SESSION_VERSION, 'id': job.id, 'created_at': job.created_at.isoformat(),
+            'status': job.scan_status or job.status.value, 'source': job.drive_path, 'mode': job.mode.value,
+            'snapshot': job.source_snapshot, 'context': job.stats.get('scan_context') or {},
+            'rows': [asdict(item) for item in job.scan_results],
+        }
+
+    def list_scan_sessions(self):
+        return [path.stem for path in sorted(self.sessions_dir.glob('*.json'), reverse=True)
+                if SESSION_ID.fullmatch(path.stem) and not path.is_symlink() and path.is_file()]
+
+    def open_scan_session(self, session_id):
+        path = self.sessions_dir / f'{session_id}.json'
+        if not SESSION_ID.fullmatch(session_id) or path.is_symlink():
+            raise ValueError('Invalid session identifier')
+        data = read_session(path)
+        if data['id'] != session_id:
+            raise ValueError('Session identifier mismatch')
+        return self.use_scan_session(data, local=True)
+
+    def use_scan_session(self, data, *, local=False):
+        # Imported rows are presentation data only, never a source of recovery paths or extents.
+        job = RecoveryJob(
+            id=data['id'], drive_path=data['source'], mode=ScanMode(data['mode']), file_types=None,
+            status=RecoveryStatus(data['status']), scan_status=data['status'],
+            created_at=datetime.fromisoformat(data['created_at']), updated_at=datetime.now(),
+            scan_results=[ScanResult(**row) for row in data['rows']],
+            stats={'scan_context': data.get('context') or {}},
+            session_access='local' if local else 'evidence',
+            source_snapshot=data.get('snapshot') if local else None,
+        )
+        with self._lock:
+            self.current_job = job
+        return job
+
+    @staticmethod
+    def can_read_session(job, results=()):
+        if job.session_access == 'live':
+            return True
+        if job.session_access != 'local' or not job.source_snapshot:
+            return False
+        if source_identity(job.drive_path) != job.source_snapshot:
+            return False
+        if job.source_snapshot['kind'] == 'folder':
+            return all(folder_file_matches(job.drive_path, item.metadata) for item in results)
+        return True
     
     def get_jobs_history(self) -> List[RecoveryJob]:
         """Retorna histórico de jobs"""
@@ -520,7 +586,12 @@ class RecoveryManager:
         try:
             with open(state_file, 'r', encoding='utf-8') as f:
                 last_job_id = f.read().strip()
-                
+
+            if not SESSION_ID.fullmatch(last_job_id):
+                return
+            if (self.sessions_dir / f'{last_job_id}.json').is_file():
+                self.open_scan_session(last_job_id)
+                return
             data = self.load_job_report(last_job_id)
             if not data:
                 return
@@ -547,7 +618,8 @@ class RecoveryManager:
                 scan_results=scans,
                 carve_results=carves,
                 stats=data.get('stats', {}),
-                error_message=data.get('error_message')
+                error_message=data.get('error_message'),
+                session_access='evidence',
             )
             
             with self._lock:

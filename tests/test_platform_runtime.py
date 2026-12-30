@@ -176,6 +176,12 @@ def test_packaged_image_scan_and_repair(tmp_path):
             wait_for(lambda: api('/api/scan/progress')['progress']['status'] == 'completed')
             preview = api('/api/scan/preview', {'job_id': job_id, 'index': 0})['preview']
             assert preview == {'kind': 'text', 'text': 'Read-only preview fixture', 'truncated': False}
+            assert job_id in api('/api/sessions')['sessions']
+            bundle = api('/api/sessions/export', {'job_id': job_id})['session']
+            assert api('/api/sessions/import', bundle)['success']
+            assert api('/api/scan/results')['session_readable'] is False
+            assert api('/api/sessions/open', {'id': job_id})['success']
+            assert api('/api/scan/results')['session_readable'] is True
         finally:
             if process.poll() is None:
                 process.terminate()

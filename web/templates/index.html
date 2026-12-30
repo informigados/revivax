@@ -232,6 +232,16 @@
           <div class="workspace-panel scan-setup">
             <h2 class="panel-heading" data-i18n="recovery.config">Configuração da varredura</h2>
 
+            <details id="scan-sessions" class="scan-sessions">
+              <summary><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> <span data-i18n="sessions.title">Sessões salvas</span></summary>
+              <div class="session-controls">
+                <label><span data-i18n="sessions.history">Histórico local</span><select id="session-history"></select></label>
+                <button type="button" id="session-open" class="control-button" disabled data-i18n="sessions.open">Abrir sessão</button>
+                <button type="button" id="session-import" class="control-button" data-i18n="sessions.import">Importar sessão</button>
+                <input type="file" id="session-file" accept=".json,application/json" hidden>
+              </div>
+            </details>
+
             <div class="source-options">
               <div class="source-picker">
                 <span class="text-sm text-gray-400" data-i18n="recovery.source">Origem:</span>
@@ -381,6 +391,7 @@
                   <p id="scan-results-meta" class="text-sm text-gray-400 mt-1 hidden"></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
+                  <button type="button" id="session-export" class="control-button" data-i18n="sessions.export">Exportar sessão</button>
                   <button type="button" onclick="exportForensicReport()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition">
                     <i class="fas fa-file-arrow-down mr-1" aria-hidden="true"></i><span data-i18n="recovery.exportReport">Exportar relatório</span>
                   </button>
@@ -417,6 +428,23 @@
                   </button>
                 </div>
               </div>
+            </div>
+            <div id="result-search-filters" class="result-search-filters">
+              <label class="result-query"><span data-i18n="results.query">Nome, extensão ou caminho</span><input type="search" id="result-query" autocomplete="off"></label>
+              <label><span data-i18n="results.status">Estado do arquivo</span><select id="result-allocation">
+                <option value="all" data-i18n="results.any">Todos</option>
+                <option value="deleted" data-i18n="results.deleted">Excluído</option>
+                <option value="active" data-i18n="results.active">Ativo</option>
+                <option value="unknown" data-i18n="results.unknown">Desconhecido</option>
+              </select></label>
+              <label><span data-i18n="results.discovery">Método</span><select id="result-discovery">
+                <option value="all" data-i18n="results.any">Todos</option>
+                <option value="metadata" data-i18n="catalog.metadata">Metadados</option>
+                <option value="carving" data-i18n="results.carving">Assinatura ou fragmento</option>
+              </select></label>
+              <label><span data-i18n="results.minSize">Mín. em KiB</span><input type="number" id="result-min" min="0" step="any" inputmode="decimal"></label>
+              <label><span data-i18n="results.maxSize">Máx. em KiB</span><input type="number" id="result-max" min="0" step="any" inputmode="decimal"></label>
+              <p id="result-selection-scope" role="status"></p>
             </div>
             <div class="result-destination">
               <label for="recovery-output-dir" class="block text-sm text-gray-300 mb-2" data-i18n="recovery.outputFolder">Destino da recuperação</label>

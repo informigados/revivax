@@ -138,6 +138,12 @@ Examples:
 - Match existing code style unless there is a strong reason to improve it.
 - Add tests when fixing regressions.
 
+## Recovery benchmark
+
+From the project root, run `python -m scripts.benchmark_recovery path/to/new-run`. The command generates five small synthetic disk images, scans them and writes `manifest.json` and `benchmark.json`. It measures byte-identical outputs, other outputs, duplicate matches, matching names, elapsed time and sampled process memory. The overwritten case has no expected full match. A nonmatching output can be a partial extraction and is recorded separately from exact matches.
+
+For manual comparison, generate inputs with `--fixtures-only`, extract each image with the same declared policy, and keep the results in subdirectories named after each fixture. Run the benchmark again with a new output directory and `--compare path/to/extractions --tool "Product version, edition, scan mode"`. Maintain separate time and memory measurements for tools run independently. Use synthetic images for shared reports.
+
 ## 📄 License
 
 By contributing, you agree that your contributions will be licensed under the repository's [MIT License](LICENSE).

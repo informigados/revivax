@@ -51,6 +51,18 @@ jobs:
         if: github.ref_type == 'tag'
         run: python -c "import os; from core import __version__; assert os.environ['GITHUB_REF_NAME'] == 'v' + __version__"
       - run: python -m pytest -q
+      - name: Verify the reproducible recovery baseline
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          python -m scripts.benchmark_recovery "$RUNNER_TEMP/revivax-benchmark"
+          python -c 'import json, os; from pathlib import Path; data = json.loads((Path(os.environ["RUNNER_TEMP"])/"revivax-benchmark"/"benchmark.json").read_text()); assert data["cases"]["intact"]["exact"] == 2; assert data["cases"]["deleted-fat32"]["exact"] == 1'
+      - uses: actions/upload-artifact@v6
+        if: matrix.platform == 'linux-x64'
+        with:
+          name: recovery-baseline
+          path: ${{ runner.temp }}/revivax-benchmark/*.json
+          if-no-files-found: error
       - name: Check an ext4 image created by the native Linux formatter
         if: runner.os == 'Linux'
         shell: bash
@@ -99,9 +111,16 @@ jobs:
           if (-not (Test-Path 'dist/release/RevivaX-Setup.exe' -PathType Leaf)) {
             throw 'Installer is missing from dist/release'
           }
-          $env:REVIVAX_TEST_EXECUTABLE = (Resolve-Path 'dist/RevivaX/RevivaX.exe').Path
-          python -m pytest -q tests/test_platform_runtime.py -k packaged
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testInstall = Join-Path $env:RUNNER_TEMP 'RevivaX-install-test'
+          $setup = Start-Process -FilePath (Resolve-Path 'dist/release/RevivaX-Setup.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$testInstall`"") -WindowStyle Hidden -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "RevivaX installer returned $($setup.ExitCode)" }
+          try {
+            $env:REVIVAX_TEST_EXECUTABLE = Join-Path $testInstall 'RevivaX.exe'
+            python -m pytest -q tests/test_platform_runtime.py -k packaged
+            if ($LASTEXITCODE -ne 0) { throw 'Installed Windows application failed its smoke test' }
+          } finally {
+            Start-Process -FilePath (Join-Path $testInstall 'unins000.exe') -ArgumentList '/VERYSILENT','/NORESTART' -WindowStyle Hidden -Wait
+          }
       - name: Package and test Linux or macOS archive
         if: runner.os != 'Windows'
         shell: bash
@@ -130,10 +149,49 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  compatibility:
+    name: Compatibility ${{ matrix.runner }} / ${{ matrix.platform }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-26
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - uses: actions/download-artifact@v7
+        with:
+          name: revivax-${{ matrix.platform }}
+          path: package
+      - name: Test the same release archive on a newer OS image
+        shell: bash
+        run: |
+          mkdir extracted
+          tar -xzf package/RevivaX-*.tar.gz -C extracted
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            executable=extracted/RevivaX.app/Contents/MacOS/RevivaX
+          else
+            executable=extracted/RevivaX/RevivaX
+          fi
+          REVIVAX_TEST_EXECUTABLE="$PWD/$executable" python -m pytest -q tests/test_platform_runtime.py -k packaged
+
   publish:
     name: Publish tagged release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [build, compatibility]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

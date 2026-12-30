@@ -38,6 +38,7 @@ from core.io.devices import destination_is_on_disk, native_disk
 from core.runtime_paths import get_logs_dir
 from core.smartctl_setup import SMARTCTL_BUNDLED
 from core.preview import build_preview
+from core.sessions import SESSION_LIMIT, TERMINAL_SCAN, decode_session, portable_session
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 logger = logging.getLogger(__name__)
@@ -152,6 +153,8 @@ API_TRANSLATIONS = {
         'common.invalid_request': 'Solicitação inválida.',
         'scan.inactive': 'Nenhuma varredura ativa nesse estado.',
         'recover.stale_selection': 'A seleção pertence a outra varredura.',
+        'sessions.invalid': 'Sessão inválida, indisponível ou incompatível.',
+        'sessions.unavailable': 'A origem da sessão ou o arquivo selecionado mudou. Faça uma nova varredura para recuperar.',
         'common.source_destination': 'Escolha um destino fora da origem.',
         'image.incomplete': 'A imagem está incompleta.',
         'common.error_with_message': 'Erro: {message}',
@@ -208,6 +211,8 @@ API_TRANSLATIONS = {
         'common.invalid_request': 'Invalid request.',
         'scan.inactive': 'No scan is active in that state.',
         'recover.stale_selection': 'This selection belongs to a different scan.',
+        'sessions.invalid': 'The session is invalid, unavailable or incompatible.',
+        'sessions.unavailable': 'The session source or selected file changed. Scan again to recover it.',
         'common.source_destination': 'Choose a destination outside the source.',
         'image.incomplete': 'The image is incomplete.',
         'common.error_with_message': 'Error: {message}',
@@ -264,6 +269,8 @@ API_TRANSLATIONS = {
         'common.invalid_request': 'Pedido inválido.',
         'scan.inactive': 'Nenhuma análise ativa nesse estado.',
         'recover.stale_selection': 'A seleção pertence a outra análise.',
+        'sessions.invalid': 'Sessão inválida, indisponível ou incompatível.',
+        'sessions.unavailable': 'A origem da sessão ou o ficheiro selecionado mudou. Faça uma nova análise para recuperar.',
         'common.source_destination': 'Escolha um destino fora da origem.',
         'image.incomplete': 'A imagem está incompleta.',
         'common.error_with_message': 'Erro: {message}',
@@ -320,6 +327,8 @@ API_TRANSLATIONS = {
         'common.invalid_request': 'Solicitud no válida.',
         'scan.inactive': 'No hay un análisis activo en ese estado.',
         'recover.stale_selection': 'La selección pertenece a otro análisis.',
+        'sessions.invalid': 'La sesión no es válida, no está disponible o es incompatible.',
+        'sessions.unavailable': 'El origen de la sesión o el archivo seleccionado cambió. Vuelve a escanear para recuperarlo.',
         'common.source_destination': 'Elija un destino fuera del origen.',
         'image.incomplete': 'La imagen está incompleta.',
         'common.error_with_message': 'Error: {message}',
@@ -1131,6 +1140,11 @@ def get_scan_results():
             results.append({
                 'index':             index,
                 'filename':          (r.metadata or {}).get('filename') or re.split(r'[\\/]', (r.metadata or {}).get('original_path') or '')[-1],
+                'original_path':     (r.metadata or {}).get('original_path') or '',
+                'modified_at':       (r.metadata or {}).get('modified_at') or '',
+                'modified_source':   (r.metadata or {}).get('modified_source') or '',
+                'deleted':           (r.metadata or {}).get('deleted'),
+                'discovery':         (r.metadata or {}).get('discovery_method') or '',
                 'offset':            r.offset,
                 'size':              r.size,
                 'size_formatted':    _fmt_bytes(r.size),
@@ -1152,8 +1166,9 @@ def get_scan_results():
 
         stats = job.stats or {}
         scan_context = stats.get('scan_context')
-        if not scan_context:
+        if not scan_context and job.session_access == 'live':
             scan_context = recovery_manager.get_scan_target_context(job.drive_path, job.mode)
+        scan_context = scan_context or {}
 
         return _json_response({
             'success': True,
@@ -1162,9 +1177,10 @@ def get_scan_results():
             'job_id':  job.id,
             'drive':   job.drive_path,
             'mode':    job.mode.value,
-            'source_kind': recovery_manager.get_scan_source_kind(job.drive_path),
+            'source_kind': scan_context.get('source_kind') or '',
             'scan_context': scan_context,
-            'status': job.status.value,
+            'status': job.scan_status or job.status.value,
+            'session_readable': recovery_manager.can_read_session(job),
             'created_at': job.created_at.isoformat(),
         }, no_store=True)
     except Exception as exc:
@@ -1181,11 +1197,59 @@ def preview_scan_result():
     index = data.get('index')
     if type(index) is not int or not 0 <= index < len(job.scan_results):
         return _json_response({'success': False, 'error': _api_t('recover.no_selection')}, 400, no_store=True)
+    result = job.scan_results[index]
+    if not recovery_manager.can_read_session(job, [result]):
+        return _json_response({'success': True, 'preview': {'kind': 'metadata', 'reason': 'sessionUnavailable'}}, no_store=True)
     try:
-        preview = build_preview(recovery_manager.carver, job.drive_path, job.scan_results[index])
+        preview = build_preview(recovery_manager.carver, job.drive_path, result)
     except (OSError, ValueError, OverflowError):
         preview = {'kind': 'metadata', 'reason': 'unreadable'}
     return _json_response({'success': True, 'preview': preview}, no_store=True)
+
+
+@app.route('/api/sessions')
+def scan_sessions():
+    return _json_response({'success': True, 'sessions': recovery_manager.list_scan_sessions()}, no_store=True)
+
+
+@app.route('/api/sessions/open', methods=['POST'])
+@_serialized_operation()
+def open_saved_scan():
+    identifier = (request.get_json(silent=True) or {}).get('id')
+    if not isinstance(identifier, str):
+        return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
+    try:
+        job = recovery_manager.open_scan_session(identifier)
+    except (OSError, ValueError, TypeError, RecursionError):
+        return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
+    _reset_progress()
+    return _json_response({'success': True, 'job_id': job.id}, no_store=True)
+
+
+@app.route('/api/sessions/import', methods=['POST'])
+@_serialized_operation()
+def import_scan_session():
+    try:
+        data = portable_session(decode_session(request.get_data()))
+        job = recovery_manager.use_scan_session(data)
+    except (ValueError, TypeError, RecursionError):
+        return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
+    _reset_progress()
+    return _json_response({'success': True, 'job_id': job.id}, no_store=True)
+
+
+@app.route('/api/sessions/export', methods=['POST'])
+@_serialized_operation()
+def export_scan_session():
+    body = request.get_json(silent=True) or {}
+    job = recovery_manager.get_current_job()
+    if not job or body.get('job_id') != job.id or (job.scan_status or job.status.value) not in TERMINAL_SCAN:
+        return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 409, no_store=True)
+    try:
+        document = portable_session(recovery_manager.scan_session_document(job))
+    except (TypeError, ValueError):
+        return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
+    return _json_response({'success': True, 'session': document}, no_store=True)
 
 
 @app.route('/api/scan/stop', methods=['POST'])
@@ -1260,6 +1324,8 @@ def start_recovery():
         ):
             return jsonify({'success': False, 'error': _api_t('recover.no_selection', lang=recover_lang)}), 400
         selected = [job.scan_results[i] for i in dict.fromkeys(indices)]
+        if not recovery_manager.can_read_session(job, selected):
+            return _json_response({'success': False, 'error': _api_t('sessions.unavailable')}, 409, no_store=True)
         previous_output = recovery_manager.carver.output_dir
         try:
             out = Path(_normalize_local_path(str(previous_output) if output_dir is None else output_dir))
@@ -1752,6 +1818,8 @@ def _ensure_managers():
     """Garante que os gerenciadores estejam inicializados antes da primeira requisição."""
     global recovery_manager, smart_monitor
     if request.method == 'POST' and request.path.startswith('/api/'):
+        if request.path == '/api/sessions/import':
+            request.max_content_length = SESSION_LIMIT
         origin = request.headers.get('Origin')
         if origin and origin not in LOCAL_ALLOWED_ORIGINS and origin != request.host_url.rstrip('/'):
             return _json_response({'success': False, 'error': _api_t('common.invalid_request')}, 403)

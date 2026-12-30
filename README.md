@@ -129,6 +129,10 @@ Use a separate physical drive for disk images and recovered files. **Image first
 
 In **Recovery → Browse the format catalog**, search by extension or format name. The catalog is grouped by use and shows the detection method for each entry.
 
+In the results, combine search by name, extension or original path with size, file state and discovery filters. The selection count shows how many selected files are currently visible through those filters.
+
+Open **Saved sessions** in Recovery to revisit a completed or stopped scan. Local folder and image sessions allow preview and recovery when the saved source identity and candidate file still match. Sessions from physical devices whose identity cannot be confirmed, older histories without an identity record, and imported portable sessions are available for review. Exported sessions include result paths and metadata and may contain private information. A session reopens results already found. Resuming the scanner itself across restarts is a separate capability.
+
 | Detection method | How recovery works | Examples |
 | --- | --- | --- |
 | By signature | Identifies a binary signature or a known container subtype in the data. The quality of carving depends on the structural checks available for that format. | PDF, PNG, JPEG, WAV, ZIP, DOCX, TAR, ISO, CAB, OLE2 |

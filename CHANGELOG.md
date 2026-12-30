@@ -15,6 +15,9 @@
 - Added pagination across local log files and adjustable page sizes for recovery results. Linked SMART and Help to the smartmontools project.
 - Synchronized pause indicators, preserved recoverable results after stopping a scan, and added report location and copy actions to log entries.
 - Added read-only previews for images, text, and ZIP contents, available after completed or stopped scans. Preview can browse the filtered results and recover one file or add it to the selection.
+- Added search by name, extension, and original path, combined result filters, and selection counts across filtered views.
+- Added local scan history and portable evidence sessions. Reopening a local folder or image session verifies the source before allowing reads and recovery. Portable imports can be reviewed independently of the original media.
+- Added a reproducible recovery benchmark and compatibility tests for release packages on newer Linux and macOS CI images.
 - Added initial ext4 recovery from surviving directory records and extent-based inodes, including files with sparse regions.
 - Added restoration of a missing PDF end marker when a supported cross-reference stream and its object offsets validate.
 

@@ -13,6 +13,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from enum import Enum
 import threading
 import time
@@ -47,6 +48,7 @@ from .exfat import (
 )
 from .candidates import Extent, RecoveryCandidate
 from .ext4 import Ext4Volume
+from .sessions import file_identity
 from .formats import (
     CABParser, ISO9660Parser, JPEGParser, MP3Parser, MP4MOVParser, OLEParser, PDFParser, PNGParser,
     RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
@@ -978,7 +980,8 @@ class DiskScanner:
                     continue
                 
                 try:
-                    file_size = os.path.getsize(filepath)
+                    info = os.stat(filepath)
+                    file_size = info.st_size
                     self.stats['bytes_scanned'] += file_size
 
                     with FileMediaReader(filepath) as reader:
@@ -996,7 +999,12 @@ class DiskScanner:
                                 signature=actual,
                                 matched_signature=evidence,
                                 discovery_method='filesystem_walk',
-                                metadata={'original_path': filepath, 'filename': filename},
+                                metadata={
+                                    'original_path': filepath, 'filename': filename,
+                                    'source_file_identity': file_identity(info),
+                                    'modified_at': datetime.fromtimestamp(info.st_mtime, tz=timezone.utc).isoformat(),
+                                    'modified_source': 'folder', 'deleted': False,
+                                },
                                 validation=validation,
                                 base_confidence=0.9,
                                 has_filesystem_metadata=True,
@@ -1162,6 +1170,8 @@ class DiskScanner:
                         },
                     }
                     if record.standard_information:
+                        metadata['modified_at'] = record.standard_information.modified_time
+                        metadata['modified_source'] = 'ntfs'
                         metadata['standard_information'] = {
                             'created_time': record.standard_information.created_time,
                             'modified_time': record.standard_information.modified_time,

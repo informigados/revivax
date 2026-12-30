@@ -10,6 +10,7 @@
 
 <p align="left">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
+  <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/github/v/release/informigados/revivax?label=release" alt="Latest stable release"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6" alt="Windows, Linux, and macOS downloads"></a>
   <img src="https://img.shields.io/badge/backend-Flask-000000?logo=flask&logoColor=white" alt="Flask">
@@ -30,7 +31,7 @@ The interface opens in **Portuguese (Brazil)** by default, with translations in 
 
 ## Downloads
 
-Use [GitHub Releases](https://github.com/informigados/revivax/releases/latest) for the latest published installer and archives. The 2.0.0 source is on `main`. Its validated test packages are available in the [2.0.0 Actions run](https://github.com/informigados/revivax/actions/runs/52802521513) under **Artifacts** while retained by GitHub. GitHub may require sign-in to download an Actions artifact.
+Download [RevivaX 2.0.0](https://github.com/informigados/revivax/releases/tag/v2.0.0) from GitHub Releases. Choose the Windows x64 installer or the Linux/macOS archive for your architecture. The release includes `SHA256SUMS.txt` for download verification. [Latest stable release](https://github.com/informigados/revivax/releases/latest)
 
 ## ✨ Features
 

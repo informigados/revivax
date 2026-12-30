@@ -1137,6 +1137,7 @@ def get_scan_results():
 
         results = []
         for index, r in enumerate(job.scan_results):
+            metadata = r.metadata or {}
             results.append({
                 'index':             index,
                 'filename':          (r.metadata or {}).get('filename') or re.split(r'[\\/]', (r.metadata or {}).get('original_path') or '')[-1],
@@ -1144,6 +1145,9 @@ def get_scan_results():
                 'modified_at':       (r.metadata or {}).get('modified_at') or '',
                 'modified_source':   (r.metadata or {}).get('modified_source') or '',
                 'deleted':           (r.metadata or {}).get('deleted'),
+                'file_state':       ('deleted' if metadata.get('deleted') is True else
+                                     'active' if metadata.get('deleted') is False else
+                                     'other' if metadata.get('fragment_kind') else 'unknown'),
                 'discovery':         (r.metadata or {}).get('discovery_method') or '',
                 'offset':            r.offset,
                 'size':              r.size,
@@ -1209,6 +1213,10 @@ def preview_scan_result():
 
 @app.route('/api/sessions')
 def scan_sessions():
+    if 'page' in request.args:
+        items, page, total = recovery_manager.describe_scan_sessions(request.args.get('page', 1, type=int), 12)
+        return _json_response({'success': True, 'sessions': items, 'page': page,
+                               'total': total, 'page_size': 12}, no_store=True)
     return _json_response({'success': True, 'sessions': recovery_manager.list_scan_sessions()}, no_store=True)
 
 
@@ -1231,8 +1239,11 @@ def open_saved_scan():
 def import_scan_session():
     try:
         data = portable_session(decode_session(request.get_data()))
+        if request.args.get('save') == '1':
+            identifier = recovery_manager.save_imported_session(data)
+            return _json_response({'success': True, 'job_id': identifier}, no_store=True)
         job = recovery_manager.use_scan_session(data)
-    except (ValueError, TypeError, RecursionError):
+    except (OSError, ValueError, TypeError, RecursionError):
         return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
     _reset_progress()
     return _json_response({'success': True, 'job_id': job.id}, no_store=True)
@@ -1242,6 +1253,12 @@ def import_scan_session():
 @_serialized_operation()
 def export_scan_session():
     body = request.get_json(silent=True) or {}
+    if 'id' in body:
+        try:
+            document = portable_session(recovery_manager.get_saved_scan_session(body['id']))
+        except (OSError, TypeError, ValueError, RecursionError):
+            return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
+        return _json_response({'success': True, 'session': document}, no_store=True)
     job = recovery_manager.get_current_job()
     if not job or body.get('job_id') != job.id or (job.scan_status or job.status.value) not in TERMINAL_SCAN:
         return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 409, no_store=True)
@@ -1250,6 +1267,16 @@ def export_scan_session():
     except (TypeError, ValueError):
         return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
     return _json_response({'success': True, 'session': document}, no_store=True)
+
+
+@app.route('/api/sessions/delete', methods=['POST'])
+@_serialized_operation()
+def delete_saved_scan():
+    try:
+        recovery_manager.delete_scan_session((request.get_json(silent=True) or {}).get('id'))
+    except (OSError, ValueError):
+        return _json_response({'success': False, 'error': _api_t('sessions.invalid')}, 400, no_store=True)
+    return _json_response({'success': True}, no_store=True)
 
 
 @app.route('/api/scan/stop', methods=['POST'])

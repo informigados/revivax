@@ -22,7 +22,7 @@ from .scanner import (
 )
 from .carver import FileCarver, CarveResult
 from .runtime_paths import get_runtime_root
-from .sessions import SESSION_ID, SESSION_VERSION, atomic_session, folder_file_matches, read_session, source_identity
+from .sessions import SESSION_ID, SESSION_VERSION, atomic_session, folder_file_matches, read_session, session_summary, source_identity
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = get_runtime_root()
@@ -429,6 +429,7 @@ class RecoveryManager:
             'version': SESSION_VERSION, 'id': job.id, 'created_at': job.created_at.isoformat(),
             'status': job.scan_status or job.status.value, 'source': job.drive_path, 'mode': job.mode.value,
             'snapshot': job.source_snapshot, 'context': job.stats.get('scan_context') or {},
+            'row_count': len(job.scan_results),
             'rows': [asdict(item) for item in job.scan_results],
         }
 
@@ -436,14 +437,48 @@ class RecoveryManager:
         return [path.stem for path in sorted(self.sessions_dir.glob('*.json'), reverse=True)
                 if SESSION_ID.fullmatch(path.stem) and not path.is_symlink() and path.is_file()]
 
-    def open_scan_session(self, session_id):
-        path = self.sessions_dir / f'{session_id}.json'
-        if not SESSION_ID.fullmatch(session_id) or path.is_symlink():
+    def describe_scan_sessions(self, page, page_size):
+        identifiers = self.list_scan_sessions()
+        page = min(max(page, 1), max(1, (len(identifiers) + page_size - 1) // page_size))
+        start = (page - 1) * page_size
+        items = []
+        for identifier in identifiers[start:start + page_size]:
+            try:
+                items.append(session_summary(self._scan_session_path(identifier)))
+            except (OSError, ValueError, TypeError):
+                items.append({'id': identifier, 'unavailable': True})
+        return items, page, len(identifiers)
+
+    def _scan_session_path(self, session_id):
+        if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
             raise ValueError('Invalid session identifier')
-        data = read_session(path)
+        path = self.sessions_dir / f'{session_id}.json'
+        if path.is_symlink():
+            raise ValueError('Invalid session path')
+        return path
+
+    def get_saved_scan_session(self, session_id):
+        data = read_session(self._scan_session_path(session_id))
         if data['id'] != session_id:
             raise ValueError('Session identifier mismatch')
-        return self.use_scan_session(data, local=True)
+        return data
+
+    def open_scan_session(self, session_id):
+        data = self.get_saved_scan_session(session_id)
+        return self.use_scan_session(data, local=data.get('review_only') is not True)
+
+    def save_imported_session(self, data):
+        identifier = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+        local = {key: value for key, value in data.items() if key != 'rows'}
+        local.update(id=identifier, review_only=True, row_count=len(data['rows']), rows=data['rows'])
+        atomic_session(self._scan_session_path(identifier), local)
+        return identifier
+
+    def delete_scan_session(self, identifier):
+        self._scan_session_path(identifier).unlink()
+        pointer = self.logs_dir / '.last_job'
+        if pointer.is_file() and not pointer.is_symlink() and pointer.read_text(encoding='utf-8').strip() == identifier:
+            pointer.unlink(missing_ok=True)
 
     def use_scan_session(self, data, *, local=False):
         # Imported rows are presentation data only, never a source of recovery paths or extents.

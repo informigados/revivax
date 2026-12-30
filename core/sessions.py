@@ -68,6 +68,18 @@ def read_session(path):
     return decode_session(raw)
 
 
+def session_summary(path):
+    """Read only the metadata preceding the result rows, including 2.0 sessions."""
+    with path.open('rb') as stream:
+        prefix, separator, _ = stream.read(128 * 1024).partition(b',"rows":')
+    if not separator:
+        raise ValueError('Session header is missing')
+    data = json.loads(prefix + b'}')
+    if data.get('version') != SESSION_VERSION or data.get('id') != path.stem:
+        raise ValueError('Invalid session header')
+    return {key: data.get(key) for key in ('id', 'source', 'created_at', 'status', 'mode', 'row_count', 'review_only')}
+
+
 def decode_session(raw):
     if len(raw) > SESSION_LIMIT:
         raise ValueError('Session too large')

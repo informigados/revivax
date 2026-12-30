@@ -29,4 +29,4 @@ __all__ = [
     'get_smart_monitor',
 ]
 
-__version__ = '2.0.0'
+__version__ = '2.1.0'

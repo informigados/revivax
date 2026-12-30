@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+Download the Windows x64 installer, Linux or macOS archives for x64 and ARM64, and `SHA256SUMS.txt` from the [RevivaX 2.1.0 release](https://github.com/informigados/revivax/releases/tag/v2.1.0).
+
+- Added a dedicated Sessions workspace for opening, importing, exporting, and deleting scan history. Imported sessions are saved locally for review.
+- Added per-file state labels and quick access to active, deleted, unknown, and raw-fragment results.
+- Grouped exports, filters, selection, and recovery actions into responsive toolbars with labelled icons.
+
 ## 2.0.0
 
 Download the Windows x64 installer or a Linux/macOS archive for x64 or ARM64 from the [RevivaX 2.0.0 release](https://github.com/informigados/revivax/releases/tag/v2.0.0). The release includes `SHA256SUMS.txt` for all five packages. The [package validation](https://github.com/informigados/revivax/actions/runs/52806029407) passed across the build and compatibility matrix.

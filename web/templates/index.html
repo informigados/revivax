@@ -120,6 +120,9 @@
           <button type="button" onclick="showSection('recovery')" class="nav-btn" data-section="recovery">
             <i class="fas fa-magnifying-glass" aria-hidden="true"></i><span data-i18n="nav.recovery">Recuperação</span>
           </button>
+          <button type="button" onclick="showSection('sessions')" class="nav-btn" data-section="sessions">
+            <i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span data-i18n="nav.sessions">Sessões</span>
+          </button>
           <button type="button" onclick="showSection('smart')" class="nav-btn" data-section="smart">
             <i class="fas fa-heart-pulse" aria-hidden="true"></i><span data-i18n="nav.smart">SMART</span>
           </button>
@@ -230,17 +233,10 @@
           </header>
 
           <div class="workspace-panel scan-setup">
-            <h2 class="panel-heading" data-i18n="recovery.config">Configuração da varredura</h2>
-
-            <details id="scan-sessions" class="scan-sessions">
-              <summary><i class="fas fa-clock-rotate-left" aria-hidden="true"></i> <span data-i18n="sessions.title">Sessões salvas</span></summary>
-              <div class="session-controls">
-                <label><span data-i18n="sessions.history">Histórico local</span><select id="session-history"></select></label>
-                <button type="button" id="session-open" class="control-button" disabled data-i18n="sessions.open">Abrir sessão</button>
-                <button type="button" id="session-import" class="control-button" data-i18n="sessions.import">Importar sessão</button>
-                <input type="file" id="session-file" accept=".json,application/json" hidden>
-              </div>
-            </details>
+            <div class="scan-setup-header">
+              <h2 class="panel-heading" data-i18n="recovery.config">Configuração da varredura</h2>
+              <button type="button" class="control-button" onclick="showSection('sessions')"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span data-i18n="sessions.title">Sessões salvas</span></button>
+            </div>
 
             <div class="source-options">
               <div class="source-picker">
@@ -384,21 +380,38 @@
           </div>
 
           <div id="scan-results" class="workspace-panel scan-results hidden">
-            <div class="p-6 border-b border-gray-800">
-              <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div class="results-heading">
                 <div>
                   <h2 class="panel-heading" data-i18n="recovery.found">Arquivos encontrados</h2>
                   <p id="scan-results-meta" class="text-sm text-gray-400 mt-1 hidden"></p>
                 </div>
-                <div class="flex flex-wrap gap-2">
-                  <button type="button" id="session-export" class="control-button" data-i18n="sessions.export">Exportar sessão</button>
-                  <button type="button" onclick="exportForensicReport()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition">
-                    <i class="fas fa-file-arrow-down mr-1" aria-hidden="true"></i><span data-i18n="recovery.exportReport">Exportar relatório</span>
-                  </button>
-                  <button type="button" id="btn-select-page" onclick="togglePageSelection()" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition" data-i18n="recovery.selectPage">Selecionar página</button>
-                  <button type="button" id="btn-select-all-results" onclick="toggleAllFilteredFiles()" class="px-3 py-1 bg-primary/20 text-primary hover:bg-primary/30 rounded-lg text-sm transition" data-i18n="recovery.selectAll">Selecionar todos</button>
+                <details class="results-export">
+                  <summary class="control-button"><i class="fas fa-file-arrow-down" aria-hidden="true"></i><span data-i18n="results.export">Exportar</span><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+                  <div class="results-popup results-export-menu">
+                    <button type="button" id="session-export" class="control-button"><i class="fas fa-file-export" aria-hidden="true"></i><span data-i18n="sessions.export">Exportar sessão</span></button>
+                    <button type="button" onclick="this.closest('details').open = false; exportForensicReport()" class="control-button"><i class="fas fa-file-lines" aria-hidden="true"></i><span data-i18n="recovery.exportReport">Exportar relatório</span></button>
+                  </div>
+                </details>
+            </div>
+            <div class="result-states" aria-label="Estado do arquivo" data-i18n-label="results.status">
+              {% for value in ('all', 'deleted', 'active', 'unknown', 'other') %}
+              <button type="button" class="control-button" data-result-state="{{ value }}" aria-pressed="{{ 'true' if value == 'all' else 'false' }}">
+                <span data-i18n="results.{{ 'any' if value == 'all' else value }}"></span><span class="state-total" data-state-total></span>
+              </button>
+              {% endfor %}
+              <p data-i18n="results.stateNote">Ativo significa que o arquivo ainda existe na origem. Desconhecido indica que não há confirmação de exclusão.</p>
+            </div>
+            <div id="result-search-filters" class="result-search-filters">
+              <label class="result-query"><span data-i18n="results.query">Nome, extensão ou caminho</span><input type="search" id="result-query" autocomplete="off"></label>
+              <label><span data-i18n="results.discovery">Método</span><select id="result-discovery">
+                <option value="all" data-i18n="results.any">Todos</option>
+                <option value="metadata" data-i18n="catalog.metadata">Metadados</option>
+                <option value="carving" data-i18n="results.carving">Assinatura ou fragmento</option>
+              </select></label>
+              <label><span data-i18n="results.minSize">Mín. em KiB</span><input type="number" id="result-min" min="0" step="any" inputmode="decimal"></label>
+              <label><span data-i18n="results.maxSize">Máx. em KiB</span><input type="number" id="result-max" min="0" step="any" inputmode="decimal"></label>
                   <div class="result-filter">
-                    <button type="button" id="results-filter-toggle" onclick="toggleResultsMenu(event)" aria-expanded="false" aria-controls="results-filter-menu" class="px-3 py-1 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition flex items-center">
+                    <button type="button" id="results-filter-toggle" onclick="toggleResultsMenu(event)" aria-expanded="false" aria-controls="results-filter-menu" class="control-button">
                       <i class="fas fa-filter mr-1"></i><span data-i18n="recovery.filter">Filtrar & Ordenar</span>
                       <i class="fas fa-chevron-down ml-2 text-xs"></i>
                     </button>
@@ -423,28 +436,16 @@
                       <button type="button" onclick="applySelectionSort('size_asc')" class="block px-4 py-1.5 text-sm text-gray-300 hover:bg-gray-700 hover:text-gray-100 w-full text-left" data-i18n="filter.bySmallest">Menor tamanho</button>
                     </div>
                   </div>
-                  <button type="button" id="btn-recover" onclick="recoverSelected()" class="px-3 py-1 bg-success/20 text-success hover:bg-success/30 rounded-lg text-sm transition">
-                    <i class="fas fa-download mr-1"></i><span data-i18n="recovery.recoverSelected">Recuperar Selecionados</span>
-                  </button>
-                </div>
-              </div>
             </div>
-            <div id="result-search-filters" class="result-search-filters">
-              <label class="result-query"><span data-i18n="results.query">Nome, extensão ou caminho</span><input type="search" id="result-query" autocomplete="off"></label>
-              <label><span data-i18n="results.status">Estado do arquivo</span><select id="result-allocation">
-                <option value="all" data-i18n="results.any">Todos</option>
-                <option value="deleted" data-i18n="results.deleted">Excluído</option>
-                <option value="active" data-i18n="results.active">Ativo</option>
-                <option value="unknown" data-i18n="results.unknown">Desconhecido</option>
-              </select></label>
-              <label><span data-i18n="results.discovery">Método</span><select id="result-discovery">
-                <option value="all" data-i18n="results.any">Todos</option>
-                <option value="metadata" data-i18n="catalog.metadata">Metadados</option>
-                <option value="carving" data-i18n="results.carving">Assinatura ou fragmento</option>
-              </select></label>
-              <label><span data-i18n="results.minSize">Mín. em KiB</span><input type="number" id="result-min" min="0" step="any" inputmode="decimal"></label>
-              <label><span data-i18n="results.maxSize">Máx. em KiB</span><input type="number" id="result-max" min="0" step="any" inputmode="decimal"></label>
-              <p id="result-selection-scope" role="status"></p>
+            <div class="result-selection-bar">
+              <div class="result-selection-tools">
+                <button type="button" id="btn-select-page" onclick="togglePageSelection()" class="control-button"><i class="fas fa-list-check" aria-hidden="true"></i><span data-i18n="recovery.selectPage">Selecionar página</span></button>
+                <button type="button" id="btn-select-all-results" onclick="toggleAllFilteredFiles()" class="control-button"><i class="fas fa-check-double" aria-hidden="true"></i><span data-i18n="recovery.selectAll">Selecionar todos</span></button>
+                <p id="result-selection-scope" role="status"></p>
+              </div>
+              <button type="button" id="btn-recover" onclick="recoverSelected()" class="primary-button" disabled>
+                <i class="fas fa-download" aria-hidden="true"></i><span data-i18n="recovery.recoverSelected">Recuperar selecionados</span>
+              </button>
             </div>
             <div class="result-destination">
               <label for="recovery-output-dir" class="block text-sm text-gray-300 mb-2" data-i18n="recovery.outputFolder">Destino da recuperação</label>
@@ -476,6 +477,7 @@
                       <input type="checkbox" id="select-all" title="Selecionar página" aria-label="Selecionar página" class="rounded bg-gray-700 border-gray-600" />
                     </th>
                     <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.type">Tipo</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.state">Estado</th>
                     <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.size">Tamanho</th>
                     <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.confidence">Confiança</th>
                     <th class="px-4 py-3 text-left text-xs font-medium text-gray-400 uppercase" data-i18n="table.offset">Offset</th>
@@ -486,6 +488,24 @@
               </table>
             </div>
             {{ pager('results-pager', 'pagination.results', true) }}
+          </div>
+        </section>
+
+        <section id="sessions-section" class="section hidden">
+          <header class="page-heading">
+            <h1 tabindex="-1" data-i18n="sessions.title">Sessões salvas</h1>
+            <p data-i18n="sessions.subtitle">Consulte as varreduras concluídas ou interrompidas.</p>
+            {{ context_help('sessions') }}
+          </header>
+          <div class="workspace-panel sessions-panel">
+            <div class="session-list-toolbar">
+              <h2 class="panel-heading" data-i18n="sessions.history">Histórico local</h2>
+              <button type="button" id="session-import" class="primary-button"><i class="fas fa-file-import" aria-hidden="true"></i><span data-i18n="sessions.import">Importar sessão</span></button>
+              <input type="file" id="session-file" accept=".json,application/json" hidden>
+            </div>
+            <p id="session-list-status" role="status"></p>
+            <ul id="session-list" class="session-list" aria-busy="false"></ul>
+            {{ pager('sessions-pager', 'sessions.pagination') }}
           </div>
         </section>
 
@@ -539,7 +559,7 @@
             <p data-i18n="help.subtitle">Encontre a melhor opção para o que você precisa recuperar.</p>
           </header>
           <div class="workspace-panel help-guide">
-            {% for topic in ('overview', 'recovery', 'imaging', 'formats', 'results', 'smart', 'logs') %}
+            {% for topic in ('overview', 'recovery', 'imaging', 'formats', 'results', 'sessions', 'smart', 'logs') %}
             <details id="help-{{ topic }}" class="help-topic" name="revivax-help-topics">
               <summary>
                 <span data-i18n="help.{{ topic }}.title"></span>

@@ -71,3 +71,29 @@ def test_cancelled_image_session_exports_imports_and_rejects_a_substituted_image
         assert client.post('/api/sessions/open', json={'id': '../image'}).status_code == 400
         bundle['rows'][0]['offset'] = -1
         assert client.post('/api/sessions/import', json=bundle).status_code == 400
+
+
+def test_session_library_manages_imports_without_replacing_local_scans(tmp_path, sessions):
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'sample.txt').write_text('sample', encoding='utf-8')
+    job = sessions.start_scan_only(str(source))
+    with webapp.app.test_client() as client:
+        history = client.get('/api/sessions?page=50').get_json()
+        assert history['page'] == 1 and history['total'] == 1
+        assert history['sessions'][0]['row_count'] == 1
+        assert history['sessions'][0]['source'] == str(source)
+        assert client.get('/api/scan/results').get_json()['results'][0]['file_state'] == 'active'
+        bundle = client.post('/api/sessions/export', json={'id': job.id}).get_json()['session']
+        bundle['rows'][0]['metadata']['source_device'] = '/dev/not-a-source'
+        imported = client.post('/api/sessions/import?save=1', json=bundle).get_json()['job_id']
+        assert imported != job.id and sessions.get_current_job() is job
+        assert client.get('/api/sessions?page=1').get_json()['sessions'][0]['review_only'] is True
+        assert client.post('/api/sessions/open', json={'id': imported}).status_code == 200
+        assert not client.get('/api/scan/results').get_json()['session_readable']
+        assert 'source_device' not in sessions.get_current_job().scan_results[0].metadata
+        assert client.post('/api/sessions/delete', json={'id': '../outside'}).status_code == 400
+        assert client.post('/api/sessions/delete', json={'id': imported}).status_code == 200
+        assert client.post('/api/sessions/open', json={'id': imported}).status_code == 400
+        assert client.get('/api/sessions').get_json()['sessions'] == [job.id]
+        assert (source / 'sample.txt').read_text(encoding='utf-8') == 'sample'

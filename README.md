@@ -10,7 +10,7 @@
 
 <p align="left">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
-  <a href="https://github.com/informigados/revivax/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/release-v2.0.0-0078D6" alt="RevivaX release v2.0.0"></a>
+  <a href="https://github.com/informigados/revivax/releases/tag/v2.1.0"><img src="https://img.shields.io/badge/release-v2.1.0-0078D6" alt="RevivaX release v2.1.0"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6" alt="Windows, Linux, and macOS downloads"></a>
   <img src="https://img.shields.io/badge/backend-Flask-000000?logo=flask&logoColor=white" alt="Flask">
@@ -21,17 +21,17 @@
 
 ## 🧭 Overview
 
-**RevivaX 2.0.0** scans folders, physical disks, and raw disk images on Windows, Linux, and macOS. It reads the source without writing to it, displays recoverable candidates in a local dashboard, and extracts selected files to an explicit destination.
+**RevivaX 2.1.0** scans folders, physical disks, and raw disk images on Windows, Linux, and macOS. It reads the source without writing to it, displays recoverable candidates in a local dashboard, and extracts selected files to an explicit destination.
 
 The current implementation is designed for **local execution only**. The web interface binds to `127.0.0.1`, the scanner avoids writes to scanned devices, and recovery output is written only to explicitly selected destinations.
 
 The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX 2.0.0 Overview in English, showing recovery shortcuts, activity, and system status](docs/assets/revivax-en.png)
+![RevivaX 2.1.0 Overview in English, with Sessions in the sidebar](docs/assets/revivax-en.png)
 
 ## Downloads
 
-Download [RevivaX 2.0.0](https://github.com/informigados/revivax/releases/tag/v2.0.0) from GitHub Releases. Choose the Windows x64 installer or the Linux/macOS archive for your architecture. The release includes `SHA256SUMS.txt` for download verification. [Latest stable release](https://github.com/informigados/revivax/releases/latest)
+Download [RevivaX 2.1.0](https://github.com/informigados/revivax/releases/tag/v2.1.0) from GitHub Releases. Choose the Windows x64 installer or the Linux/macOS archive for your architecture. The release includes `SHA256SUMS.txt` for download verification. [Latest stable release](https://github.com/informigados/revivax/releases/latest)
 
 ## ✨ Features
 
@@ -117,7 +117,7 @@ python main.py
 - Windows 10 or Windows 11 (64-bit) and [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for the Windows installer and desktop window
 - OS permissions to read a physical disk. On Linux and macOS, attached disks appear in the drive list alongside mounted folders.
 
-Official 2.0.0 packages include `smartctl` 7.5, its drive database, licence, and corresponding source. When running from source, RevivaX can use smartmontools installed through a system package manager. The SMART screen shows which engine is available. Building the Windows installer requires Inno Setup 6.
+Official packages include `smartctl` 7.5, its drive database, licence, and corresponding source. When running from source, RevivaX can use smartmontools installed through a system package manager. The SMART screen shows which engine is available. Building the Windows installer requires Inno Setup 6.
 
 ## ▶️ Quick Start
 
@@ -133,7 +133,9 @@ In **Recovery → Browse the format catalog**, search by extension or format nam
 
 In the results, combine search by name, extension or original path with size, file state and discovery filters. The selection count shows how many selected files match the current filters across all pages. Use the eye button to open a preview. When a scan is stopped, the results found so far remain available for selection and recovery.
 
-Open **Saved sessions** in Recovery to revisit a completed or stopped scan. Local folder and image sessions allow preview and recovery when the saved source identity and candidate file still match. Sessions from physical devices whose identity cannot be confirmed, older histories without an identity record, and imported portable sessions are available for review. Exported sessions include result paths and metadata and may contain private information. A session reopens results already found. Resuming the scanner itself across restarts is a separate capability.
+The **State** column distinguishes existing files, files with deletion evidence, results whose state is unknown, and raw fragments shown as **Other**. Use the counters above the filters to switch between these groups. Confidence is shown separately for each candidate.
+
+Open **Sessions** to browse, reopen, import, export, or delete saved scans. A reopened local folder or image session allows preview and extraction when its source and selected files can be verified. Imported sessions are stored locally for review. Deleting a session removes it from the history and leaves the original media and recovered files intact. Exported sessions may contain local paths. Sessions reopen results already found. Resuming the scanner itself across restarts is a separate capability.
 
 | Detection method | How recovery works | Examples |
 | --- | --- | --- |
@@ -207,7 +209,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Tests cover raw images, NTFS/FAT32/exFAT/ext4 fixtures, imaging, format validation, previews, and reopening completed and stopped sessions. The [release workflow](.github/workflows/release.yml) tests the installed Windows application, native disk reads from disposable devices, and the Linux/macOS archives. The 2.0.0 validation ran on Ubuntu 22.04 and 24.04 in x64 and ARM64, macOS 15 on Intel and Apple Silicon, and macOS 26 on Apple Silicon. These runs exercise virtual machines and disposable devices. Feedback from physical disks should include the OS version, CPU architecture, and the type of source used.
+Tests cover raw images, NTFS/FAT32/exFAT/ext4 fixtures, imaging, format validation, previews, and reopening completed and stopped sessions. The [release workflow](.github/workflows/release.yml) tests the installed Windows application, native disk reads from disposable devices, and Linux/macOS archives on Ubuntu 22.04 and 24.04 in x64 and ARM64, macOS 15 on Intel and Apple Silicon, and macOS 26 on Apple Silicon. These runs exercise virtual machines and disposable devices. Feedback from physical disks should include the OS version, CPU architecture, and type of source used.
 
 Run the [reproducible recovery benchmark](CONTRIBUTING.md#recovery-benchmark) to compare extracted contents by SHA-256 on synthetic disk images. The baseline reports exact matches and partial or nonmatching outputs separately.
 

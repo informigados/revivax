@@ -69,10 +69,6 @@ function applyTranslations() {
     selectAllInput.setAttribute('aria-label', t('recovery.selectPage'));
   }
 
-  const pageButton = document.getElementById('btn-select-page');
-  if (pageButton) pageButton.textContent = t('recovery.selectPage');
-  const allButton = document.getElementById('btn-select-all-results');
-  if (allButton) allButton.textContent = t('recovery.selectAll');
   renderFolderScanLegend();
   if (lastScanProgress) updateScanUI(lastScanProgress);
   if (isScanning) renderScanControlStatus(scanControlStatus);
@@ -129,6 +125,7 @@ function setLanguage(lang) {
   if (!document.getElementById('scan-results').classList.contains('hidden')) displayScanResults();
   if (state.currentSection === 'smart') loadSmartData();
   if (state.currentSection === 'logs') loadLogs();
+  if (state.currentSection === 'sessions') loadSessions(sessionPage);
   if (state.currentSection === 'dashboard') loadDashboardStats();
 }
 
@@ -438,6 +435,7 @@ function showSection(sectionName) {
   section.querySelector('h1')?.focus({ preventScroll: true });
   if (sectionName === 'smart') loadSmartData();
   else if (sectionName === 'logs') loadLogs();
+  else if (sectionName === 'sessions') loadSessions(sessionPage);
   else if (sectionName === 'dashboard') loadDashboardStats();
 }
 
@@ -709,7 +707,7 @@ function clearLocalScanState({ preserveControls = true } = {}) {
   state.selectedFiles.clear();
   currentSelectionFilter = 'all';
   document.getElementById('result-query').value = '';
-  document.getElementById('result-allocation').value = 'all';
+  resultState = 'all';
   document.getElementById('result-discovery').value = 'all';
   document.getElementById('result-min').value = '';
   document.getElementById('result-max').value = '';
@@ -724,7 +722,7 @@ function clearLocalScanState({ preserveControls = true } = {}) {
 
   const tbody = document.getElementById('results-table-body');
   if (tbody) {
-    tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFiles')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">${t('scan.noFiles')}</td></tr>`;
   }
 
   const progressBar = document.getElementById('progress-bar');
@@ -1319,6 +1317,24 @@ async function loadScanResults(jobId = state.currentJob, viewToken = activeScanV
 
 let currentSelectionFilter = 'all';
 let currentSelectionSort = 'confidence_desc';
+let resultState = 'all';
+const resultStates = {
+  deleted: ['fa-trash-can', 'tone-warning'],
+  active: ['fa-file-circle-check', 'tone-success'],
+  unknown: ['fa-circle-question', ''],
+  other: ['fa-puzzle-piece', ''],
+};
+
+function getResultState(result) {
+  return Object.hasOwn(resultStates, result.file_state) ? result.file_state : 'unknown';
+}
+
+document.querySelectorAll('[data-result-state]').forEach(button => {
+  button.onclick = () => {
+    resultState = button.dataset.resultState;
+    goToPage(1);
+  };
+});
 
 // Paginação local
 let currentPage = 1;
@@ -1359,6 +1375,13 @@ function displayScanResults() {
   const resultsMeta = document.getElementById('scan-results-meta');
   if (!tbody) return;
   tbody.innerHTML = '';
+  const stateCounts = { all: state.scanResults.length, deleted: 0, active: 0, unknown: 0, other: 0 };
+  state.scanResults.forEach(result => stateCounts[getResultState(result)]++);
+  document.querySelectorAll('[data-result-state]').forEach(button => {
+    const value = button.dataset.resultState;
+    button.setAttribute('aria-pressed', String(value === resultState));
+    button.querySelector('[data-state-total]').textContent = stateCounts[value].toLocaleString(currentLang);
+  });
 
   if (resultsMeta && state.currentScanMeta?.jobId) {
     const startedAt = state.currentScanMeta.createdAt
@@ -1385,7 +1408,7 @@ function displayScanResults() {
   }
   
   if (!state.scanResults || state.scanResults.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFiles')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">${t('scan.noFiles')}</td></tr>`;
     updatePageCheckbox([]);
     updateRecoverButton();
     renderPager('results-pager', 1, 0, itemsPerPage, goToPage);
@@ -1395,7 +1418,7 @@ function displayScanResults() {
   const filtered = getFilteredResultsWithIndex();
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">${t('scan.noFilterMatch')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-gray-500">${t('scan.noFilterMatch')}</td></tr>`;
     updatePageCheckbox([]);
     updateRecoverButton();
     renderPager('results-pager', 1, 0, itemsPerPage, goToPage);
@@ -1431,6 +1454,8 @@ function displayScanResults() {
       : result.confidence >= 0.5 ? '<i class="fas fa-exclamation-circle text-warning"></i>'
       : '<i class="fas fa-times-circle text-danger"></i>';
     const facts = [];
+    const fileState = getResultState(result);
+    const [stateIcon, stateTone] = resultStates[fileState];
     if (result.filesystem) facts.push(t('confidence.metadata', { filesystem: result.filesystem }));
     if (['valid', 'partial', 'corrupt'].includes(result.validation_status)) {
       facts.push(t(`confidence.${result.validation_status}`));
@@ -1453,6 +1478,7 @@ function displayScanResults() {
           </div>
         </div>
       </td>
+      <td class="px-4 py-3"><span class="status-pill file-state ${stateTone}"><i class="fas ${stateIcon}" aria-hidden="true"></i>${t(`results.${fileState}`)}</span></td>
       <td class="px-4 py-3 text-sm">${formatBytes(result.size)}</td>
       <td class="px-4 py-3">
         <details class="confidence-details">
@@ -1666,14 +1692,12 @@ function selectAllFiles() {
 function getFilteredResultsWithIndex() {
   const normalize = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const query = normalize(document.getElementById('result-query').value).trim().split(/\s+/).filter(Boolean);
-  const allocation = document.getElementById('result-allocation').value;
   const discovery = document.getElementById('result-discovery').value;
   const minSize = document.getElementById('result-min').valueAsNumber * 1024;
   const maxSize = document.getElementById('result-max').valueAsNumber * 1024;
   const filtered = state.scanResults.filter(result => {
     if (currentSelectionFilter !== 'all' && (result.category || getCategoryByExtension(result.extension)) !== currentSelectionFilter) return false;
-    const kind = result.deleted === true ? 'deleted' : result.deleted === false ? 'active' : 'unknown';
-    if (allocation !== 'all' && kind !== allocation) return false;
+    if (resultState !== 'all' && getResultState(result) !== resultState) return false;
     const method = /^(filesystem:|ntfs:|fat32:|exfat:|ext4:)/.test(result.signature_matched) ? 'metadata' : 'carving';
     if (discovery !== 'all' && method !== discovery) return false;
     if (result.size < minSize || result.size > maxSize) return false;
@@ -1762,7 +1786,8 @@ function updateRecoverButton() {
   if (pageButton) {
     const pageItems = getPaginatedResults();
     const pageSelected = pageItems.length > 0 && pageItems.every(item => state.selectedFiles.has(item.originalIndex));
-    pageButton.textContent = pageSelected ? t('recovery.clearPage') : t('recovery.selectPage');
+    pageButton.querySelector('span').textContent = pageSelected ? t('recovery.clearPage') : t('recovery.selectPage');
+    pageButton.disabled = !pageItems.length;
   }
 
   const allButton = document.getElementById('btn-select-all-results');
@@ -1771,7 +1796,7 @@ function updateRecoverButton() {
     const allSelected = filteredItems.length > 0
       && filteredItems.every(item => state.selectedFiles.has(item.originalIndex));
     const count = filteredItems.length;
-    allButton.textContent = t(allSelected ? 'results.clearFiltered' : 'results.selectFiltered', { count });
+    allButton.querySelector('span').textContent = t(allSelected ? 'results.clearFiltered' : 'results.selectFiltered', { count });
     allButton.disabled = !filteredItems.length;
     const visible = filteredItems.filter(item => state.selectedFiles.has(item.originalIndex)).length;
     document.getElementById('result-selection-scope').textContent = state.selectedFiles.size
@@ -1779,52 +1804,82 @@ function updateRecoverButton() {
   }
 }
 
-const sessionHistory = document.getElementById('session-history');
-const sessionOpen = document.getElementById('session-open');
 const sessionFile = document.getElementById('session-file');
+const sessionList = document.getElementById('session-list');
+let sessionPage = 1;
+let sessionRequest = 0;
 
-function updateSessionOpen() {
-  sessionOpen.disabled = !sessionHistory.value;
-}
-
-async function refreshSessionHistory() {
+async function loadSessions(page = 1) {
+  const requestId = ++sessionRequest;
+  const status = document.getElementById('session-list-status');
+  sessionList.setAttribute('aria-busy', 'true');
+  status.textContent = t('sessions.loading');
   try {
-    const { sessions } = await apiGet('/sessions');
-    const selected = sessionHistory.value;
-    sessionHistory.replaceChildren(new Option(t('sessions.choose'), ''));
-    for (const id of sessions) {
-      const [day, hour] = id.split('_');
-      const date = new Date(`${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T${hour.slice(0, 2)}:${hour.slice(2, 4)}:${hour.slice(4)}`);
-      sessionHistory.add(new Option(date.toLocaleString(currentLang), id));
-    }
-    if (sessions.includes(selected)) sessionHistory.value = selected;
-    updateSessionOpen();
+    const response = await apiGet(`/sessions?page=${page}`);
+    if (requestId !== sessionRequest) return;
+    sessionPage = response.page;
+    sessionList.replaceChildren(...response.sessions.map(renderSavedSession));
+    renderPager('sessions-pager', sessionPage, response.total, response.page_size, loadSessions);
+    status.textContent = response.sessions.length ? '' : t('sessions.empty');
   } catch (error) {
-    showToast(error.message, 'error');
+    if (requestId === sessionRequest) status.textContent = error.message;
+  } finally {
+    if (requestId === sessionRequest) sessionList.setAttribute('aria-busy', 'false');
   }
 }
 
-async function showSavedSession(endpoint, body) {
-  const response = await apiPost(endpoint, body);
-  await resetScanState();
-  await loadScanResults(response.job_id);
-  document.getElementById('scan-results').querySelector('h2').scrollIntoView({ block: 'nearest' });
+function renderSavedSession(session) {
+  const row = document.createElement('li');
+  const date = session.created_at ? new Date(session.created_at) : null;
+  const details = [
+    date && Number.isFinite(date.getTime()) ? date.toLocaleString(currentLang) : session.id,
+    session.unavailable ? t('sessions.invalid') : session.status === 'cancelled' ? t('scan.partialLabel') : t('sessions.completed'),
+    session.mode === 'deep' ? t('recovery.deep') : session.mode === 'quick' ? t('recovery.quick') : '',
+    Number.isInteger(session.row_count) ? t('sessions.files', { count: session.row_count }) : '',
+    session.review_only ? t('sessions.evidence') : '',
+  ].filter(Boolean);
+  row.className = 'session-row';
+  row.innerHTML = `
+    <div class="session-description">
+      <i class="fas fa-file-lines" aria-hidden="true"></i>
+      <div><h3 dir="auto">${escapeHtml(session.source || session.id)}</h3><p>${escapeHtml(details.join(' · '))}</p></div>
+    </div>
+    <div class="session-row-actions">
+      <button type="button" class="control-button" data-session-action="open" ${session.unavailable ? 'disabled' : ''}><i class="fas fa-folder-open" aria-hidden="true"></i><span>${t('sessions.open')}</span></button>
+      <button type="button" class="control-button" data-session-action="export" ${session.unavailable ? 'disabled' : ''}><i class="fas fa-file-export" aria-hidden="true"></i><span>${t('sessions.export')}</span></button>
+      <button type="button" class="control-button session-delete" data-session-action="delete"><i class="fas fa-trash-can" aria-hidden="true"></i><span>${t('sessions.delete')}</span></button>
+    </div>`;
+  row.querySelectorAll('[data-session-action]').forEach(button => {
+    button.onclick = () => runSessionAction(session, button);
+  });
+  return row;
 }
 
-document.getElementById('scan-sessions').addEventListener('toggle', event => {
-  if (event.target.open) refreshSessionHistory();
-});
-sessionHistory.onchange = updateSessionOpen;
-sessionOpen.onclick = async () => {
-  sessionOpen.disabled = true;
+async function runSessionAction(session, button) {
+  const action = button.dataset.sessionAction;
+  if (action === 'delete' && !confirm(t('sessions.deleteConfirm'))) return;
+  button.disabled = true;
   try {
-    await showSavedSession('/sessions/open', { id: sessionHistory.value });
+    if (action === 'export') {
+      await downloadSession({ id: session.id });
+    } else if (action === 'delete') {
+      await apiPost('/sessions/delete', { id: session.id });
+      await loadSessions(sessionPage);
+      document.getElementById('session-import').focus();
+      showToast(t('sessions.deleted'), 'success');
+    } else {
+      const response = await apiPost('/sessions/open', { id: session.id });
+      await resetScanState();
+      await loadScanResults(response.job_id);
+      showSection('recovery');
+      document.getElementById('scan-results').querySelector('h2').scrollIntoView({ block: 'nearest' });
+    }
   } catch (error) {
     showToast(error.message, 'error');
   } finally {
-    updateSessionOpen();
+    button.disabled = false;
   }
-};
+}
 document.getElementById('session-import').onclick = () => sessionFile.click();
 sessionFile.onchange = async () => {
   const file = sessionFile.files[0];
@@ -1837,18 +1892,25 @@ sessionFile.onchange = async () => {
   let body;
   try { body = JSON.parse(await file.text()); }
   catch { showToast(t('sessions.invalid'), 'error'); return; }
-  try { await showSavedSession('/sessions/import', body); }
-  catch (error) { showToast(error.message, 'error'); }
-};
-document.getElementById('session-export').onclick = async () => {
   try {
-    const { session } = await apiPost('/sessions/export', { job_id: state.currentJob });
-    const url = URL.createObjectURL(new Blob([JSON.stringify(session)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `RevivaX-${session.id}.session.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await apiPost('/sessions/import?save=1', body);
+    await loadSessions();
+    showToast(t('sessions.imported'), 'success');
+  } catch (error) { showToast(error.message, 'error'); }
+};
+async function downloadSession(body) {
+  const { session } = await apiPost('/sessions/export', body);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(session)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `RevivaX-${session.id}.session.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+document.getElementById('session-export').onclick = async () => {
+  document.querySelector('.results-export').open = false;
+  try {
+    await downloadSession({ job_id: state.currentJob });
   } catch (error) {
     showToast(error.message, 'error');
   }

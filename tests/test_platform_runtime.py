@@ -97,6 +97,28 @@ def test_native_write_destination_fails_closed(monkeypatch, tmp_path):
     assert devices.destination_is_on_disk(disk, tmp_path / "new")
 
 
+def test_device_aliases_must_resolve_inside_device_directory(monkeypatch, tmp_path):
+    root = tmp_path / "dev"
+    aliases = root / "disk" / "by-id"
+    aliases.mkdir(parents=True)
+    device = root / "sda"
+    device.touch()
+    outside = tmp_path / "outside"
+    outside.touch()
+    try:
+        (aliases / "valid").symlink_to(device)
+        (aliases / "external").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    monkeypatch.setattr(devices, "DEV_ROOT", root)
+
+    assert devices._device_entry(aliases / "valid") == device
+    assert devices._device_entry(aliases / "external") is None
+    assert devices._device_entry(root / ".." / "outside") is None
+    with pytest.raises(ValueError):
+        devices._device_entry(outside)
+
+
 @pytest.mark.skipif(not os.environ.get("REVIVAX_NATIVE_TEST_DISK"), reason="disposable POSIX disk fixture")
 def test_native_device_fixture():
     source = os.environ["REVIVAX_NATIVE_TEST_DISK"]

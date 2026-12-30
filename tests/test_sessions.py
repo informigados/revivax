@@ -97,3 +97,20 @@ def test_session_library_manages_imports_without_replacing_local_scans(tmp_path,
         assert client.post('/api/sessions/open', json={'id': imported}).status_code == 400
         assert client.get('/api/sessions').get_json()['sessions'] == [job.id]
         assert (source / 'sample.txt').read_text(encoding='utf-8') == 'sample'
+
+
+def test_session_library_rejects_symlinked_documents(tmp_path, sessions):
+    identifier = '20261230_123456_123456'
+    target = tmp_path / 'outside.json'
+    target.write_text('{}', encoding='utf-8')
+    sessions.sessions_dir.mkdir()
+    try:
+        (sessions.sessions_dir / f'{identifier}.json').symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip('symlinks are unavailable')
+
+    with webapp.app.test_client() as client:
+        assert client.get('/api/sessions').get_json()['sessions'] == []
+        assert client.post('/api/sessions/open', json={'id': identifier}).status_code == 400
+        assert client.post('/api/sessions/delete', json={'id': identifier}).status_code == 400
+    assert target.read_text(encoding='utf-8') == '{}'

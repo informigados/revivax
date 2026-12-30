@@ -433,29 +433,33 @@ class RecoveryManager:
             'rows': [asdict(item) for item in job.scan_results],
         }
 
+    def _session_files(self):
+        for path in sorted(self.sessions_dir.glob('*.json'), reverse=True):
+            if SESSION_ID.fullmatch(path.stem) and not path.is_symlink() and path.is_file():
+                yield path
+
     def list_scan_sessions(self):
-        return [path.stem for path in sorted(self.sessions_dir.glob('*.json'), reverse=True)
-                if SESSION_ID.fullmatch(path.stem) and not path.is_symlink() and path.is_file()]
+        return [path.stem for path in self._session_files()]
 
     def describe_scan_sessions(self, page, page_size):
-        identifiers = self.list_scan_sessions()
-        page = min(max(page, 1), max(1, (len(identifiers) + page_size - 1) // page_size))
+        paths = list(self._session_files())
+        page = min(max(page, 1), max(1, (len(paths) + page_size - 1) // page_size))
         start = (page - 1) * page_size
         items = []
-        for identifier in identifiers[start:start + page_size]:
+        for path in paths[start:start + page_size]:
             try:
-                items.append(session_summary(self._scan_session_path(identifier)))
+                items.append(session_summary(path))
             except (OSError, ValueError, TypeError):
-                items.append({'id': identifier, 'unavailable': True})
-        return items, page, len(identifiers)
+                items.append({'id': path.stem, 'unavailable': True})
+        return items, page, len(paths)
 
     def _scan_session_path(self, session_id):
         if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
             raise ValueError('Invalid session identifier')
-        path = self.sessions_dir / f'{session_id}.json'
-        if path.is_symlink():
-            raise ValueError('Invalid session path')
-        return path
+        for path in self._session_files():
+            if path.stem == session_id:
+                return path
+        raise ValueError('Session not found')
 
     def get_saved_scan_session(self, session_id):
         data = read_session(self._scan_session_path(session_id))
@@ -471,7 +475,7 @@ class RecoveryManager:
         identifier = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         local = {key: value for key, value in data.items() if key != 'rows'}
         local.update(id=identifier, review_only=True, row_count=len(data['rows']), rows=data['rows'])
-        atomic_session(self._scan_session_path(identifier), local)
+        atomic_session(self.sessions_dir / f'{identifier}.json', local)
         return identifier
 
     def delete_scan_session(self, identifier):

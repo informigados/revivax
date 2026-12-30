@@ -11,6 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+DEV_ROOT = Path("/dev")
 LINUX_DEVICES = Path("/sys/dev/block")
 LINUX_BLOCK_CLASS = Path("/sys/class/block")
 MAC_DISK = re.compile(r"(?:r)?(disk[0-9]+(?:s[0-9]+)*)\Z")
@@ -56,20 +57,32 @@ def _mac_geometry(path):
     )
 
 
+def _device_entry(path) -> Path | None:
+    parts = Path(path).relative_to(DEV_ROOT).parts
+    if not parts or ".." in parts:
+        return None
+    candidate = DEV_ROOT
+    for part in parts:
+        if candidate.is_symlink():
+            return None
+        candidate = next((entry for entry in candidate.iterdir() if entry.name == part), None)
+        if candidate is None:
+            return None
+    resolved = candidate.resolve(strict=True)
+    return resolved if resolved.is_relative_to(DEV_ROOT) else None
+
+
 def native_disk(path) -> NativeDisk | None:
     """Resolve an OS-backed disk path, rejecting unrelated special files."""
     if not (sys.platform.startswith("linux") or sys.platform == "darwin"):
         return None
-    if not os.fspath(path).startswith("/dev/"):
-        return None
-    candidate = Path(path)
     try:
-        candidate = candidate.resolve(strict=True)
-        if not candidate.is_relative_to("/dev"):
+        candidate = _device_entry(path)
+        if candidate is None:
             return None
         if sys.platform == "darwin":
             match = MAC_DISK.fullmatch(candidate.name)
-            if not match or candidate.parent != Path("/dev"):
+            if not match or candidate.parent != DEV_ROOT:
                 return None
             candidate = candidate.with_name(match[1])
         info = candidate.stat()

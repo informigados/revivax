@@ -9,7 +9,7 @@ import subprocess
 import sys
 import webbrowser
 from pathlib import Path
-from threading import Thread, Timer
+from threading import Thread
 
 from waitress import create_server
 
@@ -21,14 +21,14 @@ HOST = "127.0.0.1"
 logger = logging.getLogger(__name__)
 
 
-def setup_logging():
+def setup_logging(*, verbose=False):
     log_dir = get_logs_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     handlers = [logging.FileHandler(log_dir / "revivax.log", encoding="utf-8", delay=True)]
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(
-        level=logging.INFO,
+        level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
         handlers=handlers,
     )
@@ -128,7 +128,7 @@ def main():
     parser.add_argument("--port", type=int, default=5000, help="Porta local (padrão: 5000)")
     parser.add_argument("--no-browser", action="store_true", help="Inicia somente o servidor")
     parser.add_argument("--no-webview", action="store_true", help="Abre no navegador padrão")
-    parser.add_argument("--debug", action="store_true", help="Inicia o servidor em modo de depuração")
+    parser.add_argument("--debug", action="store_true", help="Ativa logs detalhados")
     parser.add_argument("--choose-folder", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--folder-result", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -143,23 +143,13 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error("--port deve estar entre 1 e 65535")
 
-    setup_logging()
+    setup_logging(verbose=args.debug)
     get_recovered_dir().mkdir(parents=True, exist_ok=True)
 
     init_managers()
     server = create_local_server(args.port)
     url = f"http://{HOST}:{server.effective_port}/"
     logger.info("RevivaX %s | %s", __version__, url)
-
-    if args.debug:
-        port = int(server.effective_port)
-        server.close()
-        if not args.no_browser:
-            opener = Timer(0.5, webbrowser.open_new_tab, args=(url,))
-            opener.daemon = True
-            opener.start()
-        app.run(host=HOST, port=port, debug=True, threaded=True, use_reloader=False)
-        return
 
     try:
         if args.no_browser:

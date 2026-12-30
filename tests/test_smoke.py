@@ -1893,6 +1893,8 @@ def test_logs_attach_and_reveal_only_existing_managed_reports(tmp_path, monkeypa
         assert client.post('/api/logs/reveal', json={'filename': str(outside)}).status_code == 400
         report.unlink()
         assert client.post('/api/logs/reveal', json={'filename': report.name}).status_code == 404
+        report.mkdir()
+        assert client.post('/api/logs/reveal', json={'filename': report.name}).status_code == 404
         assert len(launches) == 1
 
 

@@ -1472,23 +1472,21 @@ LOG_REPORT_NAME = re.compile(r'(?:job_\d{8}_\d{6}_\d{6}\.json|(?:export|forensic
 LOG_REPORT_LINE = re.compile(r'^\d{4}-\d{2}-\d{2} .*? - (?:core\.recovery|web\.app) - INFO - Relatório salvo: (.+)$')
 
 
-def _managed_log_report(logs_dir: Path, filename: str) -> Path | None:
-    if not LOG_REPORT_NAME.fullmatch(filename):
-        return None
-    candidate = logs_dir / filename
-    return candidate if not candidate.is_symlink() and candidate.is_file() else None
+def _managed_log_reports(logs_dir: Path):
+    for report in logs_dir.glob('*'):
+        if LOG_REPORT_NAME.fullmatch(report.name) and not report.is_symlink() and report.is_file():
+            yield report
 
 
-def _log_report_reference(logs_dir: Path, line: str) -> dict | None:
+def _log_report_reference(reports: dict[str, Path], line: str) -> dict | None:
     match = LOG_REPORT_LINE.fullmatch(line)
     if not match:
         return None
     logged = Path(match[1])
-    report = _managed_log_report(logs_dir, logged.name)
-    folder = logs_dir.resolve()
-    if report is None or not logged.is_absolute() or logged != folder / report.name:
+    report = reports.get(logged.name)
+    if report is None or not logged.is_absolute() or logged != report:
         return None
-    return {'filename': report.name, 'path': str(logged), 'folder': str(folder)}
+    return {'filename': report.name, 'path': str(report), 'folder': str(report.parent)}
 
 
 def _log_lines_newest_first(path):
@@ -1533,12 +1531,13 @@ def _get_log_page(logs_dir, page):
     logs = {}
     for filename, line in visible:
         logs.setdefault(filename, []).append(line.decode('utf-8', errors='replace').rstrip('\r'))
+    managed_reports = {path.name: path for path in _managed_log_reports(logs_dir.resolve())} if logs else {}
     items = []
     for name, lines in logs.items():
         item = {'filename': name, 'lines': lines}
         reports = {
             index: report for index, line in enumerate(lines)
-            if (report := _log_report_reference(logs_dir, line)) is not None
+            if (report := _log_report_reference(managed_reports, line)) is not None
         }
         if reports:
             item['reports'] = reports
@@ -1583,10 +1582,10 @@ def reveal_log_report():
     if not isinstance(filename, str) or not LOG_REPORT_NAME.fullmatch(filename):
         return _json_response({'success': False, 'error': _api_t('download.invalid_filename')}, 400)
     logs_dir = recovery_manager.logs_dir if recovery_manager else get_logs_dir()
-    report = _managed_log_report(logs_dir, filename)
-    if report is None:
-        return _json_response({'success': False, 'error': _api_t('download.not_found')}, 404)
     try:
+        report = next((path for path in _managed_log_reports(logs_dir.resolve()) if path.name == filename), None)
+        if report is None:
+            return _json_response({'success': False, 'error': _api_t('download.not_found')}, 404)
         if os.name == 'nt':
             command = [str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'explorer.exe'), '/select,', str(report)]
         elif sys.platform == 'darwin':

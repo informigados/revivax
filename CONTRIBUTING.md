@@ -33,6 +33,8 @@ To run the app manually:
 python main.py
 ```
 
+Use `python main.py --debug` to enable verbose application logs. The app continues to run on the local Waitress server.
+
 To run the Windows launcher:
 
 ```bat

@@ -26,7 +26,7 @@ The current implementation is designed for **local execution only**. The web int
 
 The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX 2.0.0 recovery workspace in English, showing search, filters, and scan results](docs/assets/revivax-en.png)
+![RevivaX 2.0.0 Overview in English, showing recovery shortcuts, activity, and system status](docs/assets/revivax-en.png)
 
 ## Downloads
 

@@ -1,7 +1,7 @@
-{% macro context_help(topic) -%}
+{% macro context_help(topic, label='help.context', fallback='Como usar esta tela?') -%}
 <button class="context-help" type="button" onclick="openHelp('{{ topic }}')">
   <i class="fas fa-circle-question" aria-hidden="true"></i>
-  <span data-i18n="help.context">Como usar esta tela?</span>
+  <span data-i18n="{{ label }}">{{ fallback }}</span>
   <i class="fas fa-chevron-right" aria-hidden="true"></i>
 </button>
 {%- endmacro %}
@@ -400,6 +400,7 @@
               </button>
               {% endfor %}
               <p data-i18n="results.stateNote">Ativo significa que o arquivo ainda existe na origem. Desconhecido indica que não há confirmação de exclusão.</p>
+              {{ context_help('results', 'help.results.context', 'Como interpretar os resultados?') }}
             </div>
             <div id="result-search-filters" class="result-search-filters">
               <label class="result-query"><span data-i18n="results.query">Nome, extensão ou caminho</span><input type="search" id="result-query" autocomplete="off"></label>
@@ -556,18 +557,34 @@
         <section id="help-section" class="section hidden">
           <header class="page-heading">
             <h1 tabindex="-1" data-i18n="help.title">Ajuda do RevivaX</h1>
-            <p data-i18n="help.subtitle">Encontre a melhor opção para o que você precisa recuperar.</p>
+            <p data-i18n="help.subtitle">Abra um assunto para ver as perguntas frequentes e entender como usar cada recurso.</p>
           </header>
           <div class="workspace-panel help-guide">
-            {% for topic in ('overview', 'recovery', 'imaging', 'formats', 'results', 'sessions', 'smart', 'logs') %}
+            {% set help_topics = {
+              'overview': ('start', 'readonly'),
+              'recovery': ('source', 'mode', 'controls'),
+              'imaging': ('purpose', 'destination', 'resume'),
+              'formats': ('catalog', 'raw', 'missing'),
+              'results': ('active', 'states', 'preview', 'recover', 'repair'),
+              'sessions': ('history', 'imported', 'delete'),
+              'smart': ('meaning', 'unavailable'),
+              'logs': ('paths', 'sharing')
+            } %}
+            {% for topic, questions in help_topics.items() %}
             <details id="help-{{ topic }}" class="help-topic" name="revivax-help-topics">
               <summary>
                 <span data-i18n="help.{{ topic }}.title"></span>
                 <i class="fas fa-chevron-down" aria-hidden="true"></i>
               </summary>
               <div class="help-copy">
-                <p data-i18n="help.{{ topic }}.body"></p>
-                <p data-i18n="help.{{ topic }}.tip"></p>
+                <dl class="help-questions">
+                  {% for question in questions %}
+                  <div>
+                    <dt data-i18n="help.{{ topic }}.{{ question }}.question"></dt>
+                    <dd data-i18n="help.{{ topic }}.{{ question }}.answer"></dd>
+                  </div>
+                  {% endfor %}
+                </dl>
                 {% if topic == 'smart' %}{{ smartmontools_link() }}{% endif %}
               </div>
             </details>
@@ -621,7 +638,7 @@
               </div>
               <div class="min-w-0 flex-1">
                 <h3 class="break-words text-lg font-bold">INformigados</h3>
-                <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorFounder">Criador e desenvolvedor principal</p>
+                <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorCompany">Desenvolvedor / Empresa</p>
                 <a href="https://github.com/informigados/" target="_blank" rel="noopener"
                   class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
                   <i class="fab fa-github"></i> github.com/informigados
@@ -638,7 +655,7 @@
               </div>
               <div class="min-w-0 flex-1">
                 <h3 class="break-words text-lg font-bold">Alex Brito</h3>
-                <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorCoDeveloper">Co-desenvolvedor</p>
+                <p class="text-sm text-gray-400 mb-3" data-i18n="about.authorProfessional">Desenvolvedor / Profissional</p>
                 <a href="https://github.com/alexbritodev" target="_blank" rel="noopener"
                   class="inline-flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm transition text-gray-300">
                   <i class="fab fa-github" aria-hidden="true"></i> github.com/alexbritodev

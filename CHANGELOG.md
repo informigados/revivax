@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+Download the Windows x64 installer, Linux or macOS archives for x64 and ARM64, and `SHA256SUMS.txt` from the [RevivaX 2.2.0 release](https://github.com/informigados/revivax/releases/tag/v2.2.0).
+
+- Expanded all eight Help topics with FAQs about choosing a source, interpreting active and deleted files, previewing and recovering results, managing sessions, reading SMART data, and sharing logs.
+- Linked scan results directly to the Help topic that explains file states and recovery options.
+- Updated the developer credits for INformigados and Alex Brito in all four interface languages.
+
 ## 2.1.0
 
 Download the Windows x64 installer, Linux or macOS archives for x64 and ARM64, and `SHA256SUMS.txt` from the [RevivaX 2.1.0 release](https://github.com/informigados/revivax/releases/tag/v2.1.0).

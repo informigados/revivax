@@ -10,7 +10,7 @@
 
 <p align="left">
   <a href="https://github.com/informigados/revivax/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="License"></a>
-  <a href="https://github.com/informigados/revivax/releases/tag/v2.1.0"><img src="https://img.shields.io/badge/release-v2.1.0-0078D6" alt="RevivaX release v2.1.0"></a>
+  <a href="https://github.com/informigados/revivax/releases/tag/v2.2.0"><img src="https://img.shields.io/badge/release-v2.2.0-0078D6" alt="RevivaX release v2.2.0"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"></a>
   <a href="https://github.com/informigados/revivax/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6" alt="Windows, Linux, and macOS downloads"></a>
   <img src="https://img.shields.io/badge/backend-Flask-000000?logo=flask&logoColor=white" alt="Flask">
@@ -21,17 +21,17 @@
 
 ## 🧭 Overview
 
-**RevivaX 2.1.0** scans folders, physical disks, and raw disk images on Windows, Linux, and macOS. It reads the source without writing to it, displays recoverable candidates in a local dashboard, and extracts selected files to an explicit destination.
+**RevivaX 2.2.0** scans folders, physical disks, and raw disk images on Windows, Linux, and macOS. It reads the source without writing to it, displays recoverable candidates in a local dashboard, and extracts selected files to an explicit destination.
 
 The current implementation is designed for **local execution only**. The web interface binds to `127.0.0.1`, the scanner avoids writes to scanned devices, and recovery output is written only to explicitly selected destinations.
 
 The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX 2.1.0 Overview in English, with Sessions in the sidebar](docs/assets/revivax-en.png)
+![RevivaX 2.2.0 Overview in English](docs/assets/revivax-en.png)
 
 ## Downloads
 
-Download [RevivaX 2.1.0](https://github.com/informigados/revivax/releases/tag/v2.1.0) from GitHub Releases. Choose the Windows x64 installer or the Linux/macOS archive for your architecture. The release includes `SHA256SUMS.txt` for download verification. [Latest stable release](https://github.com/informigados/revivax/releases/latest)
+Download [RevivaX 2.2.0](https://github.com/informigados/revivax/releases/tag/v2.2.0) from GitHub Releases. Choose the Windows x64 installer or the Linux/macOS archive for your architecture. The release includes `SHA256SUMS.txt` for download verification. [Latest stable release](https://github.com/informigados/revivax/releases/latest)
 
 ## ✨ Features
 
@@ -42,7 +42,7 @@ Download [RevivaX 2.1.0](https://github.com/informigados/revivax/releases/tag/v2
 - 🗂️ **Filesystem metadata** from NTFS for supported Windows folders and from NTFS, FAT32, exFAT, and extent-based ext4 for supported volumes and disk images.
 - 🧾 **Raw imaging** with resumable checkpoints and a manifest containing the SHA-256 digest and unreadable-block details.
 - 🧠 **SMART health monitoring** with bundled `smartctl` and a basic PowerShell fallback on Windows.
-- ❔ **In-app Help** in all four interface languages, with explanations of scan options, confidence, repairs, SMART, and logs.
+- ❔ **In-app Help** with 23 FAQs in all four interface languages. The results screen links directly to explanations of why scans find active files, what each file state means, and how to preview and recover files.
 - 👁 **File previews** for common raster images, text, and ZIP directory entries. Preview runs before recovery and is available for partial results after stopping a scan. Other formats show result details.
 - **Search and saved sessions** with combined filters, persistent local scan history, and portable session files for evidence review.
 - ♻️ **Selective recovery** of discovered files to a separate output directory.

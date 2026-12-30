@@ -177,11 +177,13 @@ html { min-height: 100%; background: rgb(var(--canvas)); }
 .help-topic + .help-topic { border-top: 1px solid rgb(var(--line)); }
 .help-topic summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem .25rem; font-weight: 650; cursor: pointer; list-style: none; }
 .help-topic summary::-webkit-details-marker { display: none; }
-.help-topic summary i { font-size: .7rem; color: rgb(var(--muted)); }
+.help-topic summary i { flex-shrink: 0; font-size: .7rem; color: rgb(var(--muted)); }
 .help-topic[open] summary i { transform: rotate(180deg); }
 .help-copy { padding: 0 .25rem 1rem; color: rgb(var(--muted)); line-height: 1.65; overflow-wrap: anywhere; }
 .help-topic[open] summary { color: rgb(var(--primary)); }
-.help-copy p + p { margin-top: .6rem; }
+.help-questions { display: grid; gap: 1rem; margin: 0; }
+.help-questions dt { margin-bottom: .2rem; color: rgb(var(--ink)); font-weight: 650; }
+.help-questions dd { margin: 0; }
 .confidence-details summary { display: flex; align-items: center; gap: .45rem; cursor: pointer; list-style: none; }
 .confidence-details summary::-webkit-details-marker { display: none; }
 .confidence-details summary > i { font-size: .6rem; }

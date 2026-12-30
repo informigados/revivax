@@ -1022,6 +1022,7 @@ def test_scan_results_follow_current_job_id(tmp_path, monkeypatch):
 
 
 def test_folder_scan_normalizes_deep_mode_to_quick(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.scanner._get_partition_for_path", lambda _path: {"fstype": "FAT32"})
     manager = recovery_module.RecoveryManager(
         output_dir=str(tmp_path / "recovered"),
         logs_dir=str(tmp_path / "test-logs"),
@@ -1043,8 +1044,8 @@ def test_folder_scan_normalizes_deep_mode_to_quick(tmp_path, monkeypatch):
         assert payload["success"] is True
         assert payload["requested_mode"] == "deep"
         assert payload["source_kind"] == "folder"
-        assert payload["effective_mode"] in {"deep", "quick"}
-        assert isinstance(payload["supports_deep_folder_scan"], bool)
+        assert payload["effective_mode"] == "quick"
+        assert payload["supports_deep_folder_scan"] is False
 
         def _scan_done():
             progress = client.get("/api/scan/progress").get_json()["progress"]
@@ -1059,7 +1060,7 @@ def test_folder_scan_normalizes_deep_mode_to_quick(tmp_path, monkeypatch):
         assert results_payload["job_id"] == payload["job_id"]
         effective_mode = results_payload["scan_context"]["effective_mode"]
         assert results_payload["mode"] == effective_mode
-        assert effective_mode in {"deep", "quick"}
+        assert effective_mode == "quick"
         assert results_payload["source_kind"] == "folder"
         assert results_payload["total"] == 1
 
@@ -1453,7 +1454,11 @@ def test_carver_recovers_ntfs_data_runs_from_image(tmp_path):
     assert recovered == first_chunk + (b"B" * 188)
 
 
-def test_progress_callback_parses_multilingual_messages():
+def test_progress_callback_parses_multilingual_messages(tmp_path, monkeypatch):
+    manager = recovery_module.RecoveryManager(
+        output_dir=str(tmp_path / "recovered"), logs_dir=str(tmp_path / "logs"),
+    )
+    monkeypatch.setattr(webapp, "recovery_manager", manager)
     webapp._reset_progress()
 
     webapp.progress_callback(

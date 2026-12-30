@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import List, Dict, Optional, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
+from uuid import uuid4
 import threading
 
 from .scanner import DiskScanner, ScanResult, SIGNATURES_BY_EXTENSION
@@ -23,6 +24,11 @@ from .io import BytesMediaReader, FileMediaReader
 from .repairs import repair_recovered_file
 
 logger = logging.getLogger(__name__)
+
+
+def _output_stamp() -> str:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    return f"{timestamp}_{uuid4().hex[:12]}"
 
 # Mantido alinhado ao scanner para leituras sequenciais mais consistentes
 # durante carving em dispositivos/imagens grandes.
@@ -129,7 +135,7 @@ class FileCarver:
         
         # Gera nome de arquivo se não fornecido
         if not output_filename:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            timestamp = _output_stamp()
             output_filename = f"recovered_{timestamp}_{scan_result.offset}.{scan_result.extension}"
         
         output_path = self.output_dir / output_filename
@@ -563,7 +569,7 @@ class FileCarver:
             self._check_pause()
             
             # Gera nome único
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            timestamp = _output_stamp()
             metadata = scan_result.metadata or {}
             original_name = metadata.get('filename') or metadata.get('original_path') or scan_result.file_type
             basename = re.split(r'[\\/]', original_name)[-1]
@@ -778,7 +784,7 @@ class FileCarver:
     def generate_report(self, results: List[CarveResult], output_file: Optional[str] = None) -> str:
         """Gera relatório de recuperação"""
         if not output_file:
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            timestamp = _output_stamp()
             output_file = self.output_dir / f"recovery_report_{timestamp}.txt"
         
         lines = [

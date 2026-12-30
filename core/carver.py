@@ -4,6 +4,7 @@ Módulo de extração de arquivos (File Carving)
 """
 
 import os
+import re
 import hashlib
 import logging
 import base64
@@ -13,15 +14,27 @@ from dataclasses import dataclass
 from datetime import datetime
 import threading
 
-from .scanner import DiskScanner, ScanResult
-from .formats import JPEGParser, MP3Parser, MP4MOVParser, PDFParser, PNGParser, SQLiteParser, WAVParser, ZIPOpenXMLParser
-from .io import BytesMediaReader
+from .scanner import DiskScanner, ScanResult, SIGNATURES_BY_EXTENSION
+from .formats import (
+    CABParser, ISO9660Parser, JPEGParser, MP3Parser, MP4MOVParser, OLEParser, PDFParser, PNGParser,
+    RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
+)
+from .io import BytesMediaReader, FileMediaReader
 
 logger = logging.getLogger(__name__)
 
 # Mantido alinhado ao scanner para leituras sequenciais mais consistentes
 # durante carving em dispositivos/imagens grandes.
 CARVER_CHUNK_SIZE = 16 * 1024 * 1024
+CONTAINER_PARSERS = {
+    **dict.fromkeys(ZIPOpenXMLParser.extensions, ZIPOpenXMLParser()),
+    **dict.fromkeys(RIFFParser.extensions, RIFFParser()),
+    **dict.fromkeys(OLEParser.extensions, OLEParser()),
+    'iso': ISO9660Parser(),
+    'cab': CABParser(),
+    'tar': TARParser(),
+    'wav': WAVParser(),
+}
 
 
 @dataclass
@@ -118,7 +131,7 @@ class FileCarver:
         output_path = self.output_dir / output_filename
         
         # Adiciona extensão se não tiver
-        if not output_path.suffix:
+        if not output_path.suffix and not self._is_conventional_name(output_path.name, scan_result.extension):
             output_path = output_path.with_suffix(f".{scan_result.extension}")
 
         # ── Modo pasta: copia arquivo diretamente do caminho original ─────────
@@ -138,9 +151,7 @@ class FileCarver:
                         sha256.update(chunk)
                         bytes_read += len(chunk)
 
-                v_status = 'unknown'
-                if verify and bytes_read <= 10 * 1024 * 1024:
-                    v_status = self._verify_file_integrity(output_path.read_bytes(), scan_result.extension)
+                v_status = self._verify_output(output_path, scan_result.extension) if verify else 'unknown'
                 self.stats['files_processed'] += 1
                 self.stats['files_success']   += 1
                 self.stats['bytes_recovered'] += bytes_read
@@ -194,8 +205,6 @@ class FileCarver:
                 sha256 = hashlib.sha256()
                 
                 verification_status = "unknown"
-                header_data = b""
-                has_header = False
                 
                 self.output_dir.mkdir(parents=True, exist_ok=True)  # Garante destino
                 
@@ -214,9 +223,6 @@ class FileCarver:
                         md5.update(chunk)
                         sha256.update(chunk)
                         
-                        if not has_header:
-                            header_data = chunk[:1024]
-                            has_header = True
                             
                         out_f.write(chunk)
                         bytes_read += len(chunk)
@@ -234,15 +240,8 @@ class FileCarver:
                         error_message="Nenhum dado lido do offset especificado"
                     )
                 
-                if verify and has_header:
-                     # Apenas tenta verificar o header ou delega pra função se o arquivo for bem pequeno.
-                    if bytes_read <= 10 * 1024 * 1024:
-                        with open(output_path, 'rb') as small_f:
-                            verification_status = self._verify_file_integrity(
-                                small_f.read(), scan_result.extension
-                            )
-                    else:
-                        verification_status = self._verify_generic(header_data, scan_result.extension)
+                if verify:
+                    verification_status = self._verify_output(output_path, scan_result.extension)
 
                 hash_md5 = md5.hexdigest()
                 hash_sha256 = sha256.hexdigest()
@@ -344,8 +343,6 @@ class FileCarver:
         bytes_read = 0
         md5 = hashlib.md5()
         sha256 = hashlib.sha256()
-        header_data = b""
-        has_header = False
 
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -374,9 +371,6 @@ class FileCarver:
                         out_f.write(chunk)
                         md5.update(chunk)
                         sha256.update(chunk)
-                        if not has_header:
-                            header_data = chunk[:1024]
-                            has_header = True
                         bytes_read += len(chunk)
                         remaining_in_extent -= len(chunk)
 
@@ -385,12 +379,8 @@ class FileCarver:
                     raise IOError("Nenhum dado lido a partir dos extents.")
 
             verification_status = 'unknown'
-            if verify and has_header:
-                if bytes_read <= 10 * 1024 * 1024:
-                    with open(output_path, 'rb') as recovered:
-                        verification_status = self._verify_file_integrity(recovered.read(), scan_result.extension)
-                else:
-                    verification_status = self._verify_generic(header_data, scan_result.extension)
+            if verify:
+                verification_status = self._verify_output(output_path, scan_result.extension)
 
             self.stats['files_processed'] += 1
             self.stats['files_success'] += 1
@@ -443,12 +433,13 @@ class FileCarver:
         bytes_read = 0
         md5 = hashlib.md5()
         sha256 = hashlib.sha256()
-        header_data = b""
-        has_header = False
 
+        created = False
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with self._open_source_for_carving(source_device) as drive, open(output_path, 'xb') as out_f:
+                created = True
+                zero_block = None
                 for run in data_runs:
                     if self._stop_event.is_set():
                         raise Exception("Operação cancelada pelo usuário")
@@ -466,42 +457,32 @@ class FileCarver:
 
                     lcn = run.get('lcn')
                     if lcn is None:
-                        chunk = b'\x00' * bytes_to_consume
-                        out_f.write(chunk)
-                        md5.update(chunk)
-                        sha256.update(chunk)
-                        if not has_header:
-                            header_data = chunk[:1024]
-                            has_header = True
-                        bytes_read += len(chunk)
-                        continue
+                        if zero_block is None:
+                            zero_block = bytes(min(CARVER_CHUNK_SIZE, scan_result.size))
+                    else:
+                        drive.seek(int(lcn) * cluster_size)
 
-                    drive.seek(int(lcn) * cluster_size)
                     remaining_in_run = bytes_to_consume
                     while remaining_in_run > 0:
-                        chunk = drive.read(min(CARVER_CHUNK_SIZE, remaining_in_run))
+                        if self._stop_event.is_set():
+                            raise OSError("Opera??o cancelada pelo usu?rio")
+                        self._check_pause()
+                        amount = min(CARVER_CHUNK_SIZE, remaining_in_run)
+                        chunk = zero_block[:amount] if lcn is None else drive.read(amount)
                         if not chunk:
-                            break
+                            raise OSError("Leitura incompleta de um segmento NTFS.")
                         out_f.write(chunk)
                         md5.update(chunk)
                         sha256.update(chunk)
-                        if not has_header:
-                            header_data = chunk[:1024]
-                            has_header = True
                         bytes_read += len(chunk)
                         remaining_in_run -= len(chunk)
 
-                if bytes_read == 0:
-                    output_path.unlink(missing_ok=True)
-                    raise IOError("Nenhum dado lido a partir dos data runs NTFS.")
+                if bytes_read != scan_result.size:
+                    raise OSError("Os segmentos NTFS n?o cobrem o tamanho original.")
 
             verification_status = 'unknown'
-            if verify and has_header:
-                if bytes_read <= 10 * 1024 * 1024:
-                    with open(output_path, 'rb') as recovered:
-                        verification_status = self._verify_file_integrity(recovered.read(), scan_result.extension)
-                else:
-                    verification_status = self._verify_generic(header_data, scan_result.extension)
+            if verify:
+                verification_status = self._verify_output(output_path, scan_result.extension)
 
             self.stats['files_processed'] += 1
             self.stats['files_success'] += 1
@@ -517,6 +498,11 @@ class FileCarver:
                 verification_status=verification_status,
             )
         except Exception as exc:
+            if created:
+                try:
+                    output_path.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("N?o foi poss?vel remover a sa?da NTFS incompleta: %s", output_path)
             logger.error("Erro ao recuperar arquivo via data runs NTFS: %s", exc)
             self.stats['files_processed'] += 1
             self.stats['files_failed'] += 1
@@ -564,7 +550,11 @@ class FileCarver:
             
             # Gera nome único
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-            filename = f"{i+1:04d}_{scan_result.file_type.replace(' ', '_')}_{timestamp}.{scan_result.extension}"
+            metadata = scan_result.metadata or {}
+            original_name = metadata.get('filename') or metadata.get('original_path') or scan_result.file_type
+            basename = re.split(r'[\\/]', original_name)[-1]
+            stem = re.sub(r'[<>:"|?*\x00-\x1f]', '_', Path(basename).stem).strip(' .')
+            filename = f"{i+1:04d}_{stem[:100] or 'recovered'}_{timestamp}.{scan_result.extension}"
             
             # Cria subdiretório por tipo
             type_dir = (output_root / scan_result.extension).resolve()
@@ -573,6 +563,10 @@ class FileCarver:
             type_dir.mkdir(parents=True, exist_ok=True)
             
             output_path = type_dir / filename
+            if self._is_conventional_name(basename, scan_result.extension):
+                named_dir = type_dir / f"{i+1:04d}_{timestamp}"
+                named_dir.mkdir()
+                output_path = named_dir / basename
             
             # Extrai arquivo
             result = self.carve_file(drive_path, scan_result, str(output_path), verify)
@@ -587,7 +581,29 @@ class FileCarver:
         logger.info(f"Carving concluído: {self.stats['files_success']}/{total} arquivos recuperados")
         
         return results
+
+    @staticmethod
+    def _is_conventional_name(name: str, extension: str) -> bool:
+        item = SIGNATURES_BY_EXTENSION.get(extension)
+        return bool(item and (name.casefold() in item.basenames
+                              or (item.text and name.casefold() == f'.{extension}')))
     
+    def _verify_output(self, path: Path, extension: str) -> str:
+        with FileMediaReader(path) as reader:
+            if extension in CONTAINER_PARSERS:
+                return self._verify_container(reader, extension)
+            if reader.size <= 10 * 1024 * 1024:
+                return self._verify_file_integrity(reader.read_at(0, reader.size), extension)
+        return 'unknown'
+
+    @staticmethod
+    def _verify_container(reader, extension: str) -> str:
+        validation = CONTAINER_PARSERS[extension].validate(reader, 0, reader.size)
+        if validation.status == 'valid':
+            actual = validation.details.get('extension', extension)
+            return 'verified' if actual == extension or extension in ('zip', 'ole') else 'partial'
+        return 'partial' if validation.status == 'partial' else 'corrupted'
+
     def _verify_file_integrity(self, data: bytes, extension: str) -> str:
         """
         Verifica integridade do arquivo recuperado
@@ -605,16 +621,11 @@ class FileCarver:
             'png': self._verify_png,
             'gif': self._verify_gif,
             'pdf': self._verify_pdf,
-            'zip': self._verify_zip,
             'mp4': self._verify_mp4,
             'mp3': self._verify_mp3,
-            'wav': self._verify_wav,
             'sqlite': self._verify_sqlite,
             'sqlite3': self._verify_sqlite,
             'db': self._verify_sqlite,
-            'docx': self._verify_office_openxml,
-            'xlsx': self._verify_office_openxml,
-            'pptx': self._verify_office_openxml,
         }
         
         verifier = verifiers.get(extension.lower())
@@ -666,15 +677,6 @@ class FileCarver:
             return 'partial'
         return 'corrupted'
     
-    def _verify_zip(self, data: bytes) -> str:
-        """Verifica integridade de ZIP"""
-        validation = ZIPOpenXMLParser().validate(BytesMediaReader(data), 0, len(data))
-        if validation.status == 'valid':
-            return 'verified'
-        if validation.status == 'partial':
-            return 'partial'
-        return 'corrupted'
-    
     def _verify_mp4(self, data: bytes) -> str:
         """Verifica integridade de MP4"""
         validation = MP4MOVParser().validate(BytesMediaReader(data), 0, len(data))
@@ -702,32 +704,6 @@ class FileCarver:
             return 'partial'
         return 'corrupted'
     
-    def _verify_wav(self, data: bytes) -> str:
-        """Verifica integridade de WAV"""
-        validation = WAVParser().validate(BytesMediaReader(data), 0, len(data))
-        if validation.status == 'valid':
-            return 'verified'
-        if validation.status == 'partial':
-            return 'partial'
-        return 'corrupted'
-    
-    def _verify_office_openxml(self, data: bytes) -> str:
-        """Verifica integridade de documentos Office OpenXML"""
-        if len(data) < 100:
-            return 'corrupted'
-        
-        # Verifica assinatura ZIP
-        valid_header = data[:4] == b'PK\x03\x04'
-        # Verifica presença de [Content_Types].xml
-        has_content_types = b'[Content_Types].xml' in data[:5000]
-        
-        if valid_header and has_content_types:
-            return 'verified'
-        elif valid_header:
-            return 'partial'
-        else:
-            return 'corrupted'
-    
     def _verify_generic(self, data: bytes, extension: str) -> str:
         """Verificação genérica de arquivo"""
         if len(data) == 0:
@@ -742,8 +718,8 @@ class FileCarver:
         if zero_count > len(data) * 0.9:
             return 'corrupted'
         
-        return 'verified'
-    
+        return 'unknown'
+
     def get_stats(self) -> Dict:
         """Retorna estatísticas do carving"""
         stats = self.stats.copy()

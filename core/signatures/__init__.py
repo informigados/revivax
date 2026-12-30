@@ -2,6 +2,6 @@
 Signature catalog helpers.
 """
 
-from .catalog import SignatureCatalog
+from .catalog import FileSignature, SignatureCatalog
 
-__all__ = ["SignatureCatalog"]
+__all__ = ["FileSignature", "SignatureCatalog"]

@@ -152,6 +152,7 @@ API_TRANSLATIONS = {
         'smart.unavailable_short': 'SMART indisponível',
         'smart.invalid_device_path': 'Caminho de dispositivo inválido.',
         'smart.info_unavailable': 'Informações SMART não disponíveis.',
+        'scan.raw_fragments_image': 'A busca de fragmentos requer uma imagem de volume, modo profundo e todos os tipos.',
         'scan.drive_missing': 'Drive não especificado.',
         'scan.invalid_target': 'Alvo de varredura inválido ou não suportado.',
         'scan.system_unavailable': 'Sistema de recuperação não inicializado.',
@@ -206,6 +207,7 @@ API_TRANSLATIONS = {
         'smart.unavailable_short': 'SMART unavailable',
         'smart.invalid_device_path': 'Invalid device path.',
         'smart.info_unavailable': 'SMART information unavailable.',
+        'scan.raw_fragments_image': 'Fragment search requires a volume image, deep scan, and all file types.',
         'scan.drive_missing': 'Drive not specified.',
         'scan.invalid_target': 'Invalid or unsupported scan target.',
         'scan.system_unavailable': 'Recovery system not initialized.',
@@ -260,6 +262,7 @@ API_TRANSLATIONS = {
         'smart.unavailable_short': 'SMART indisponível',
         'smart.invalid_device_path': 'Caminho do dispositivo inválido.',
         'smart.info_unavailable': 'Informações SMART indisponíveis.',
+        'scan.raw_fragments_image': 'A procura de fragmentos requer uma imagem de volume, análise profunda e todos os tipos.',
         'scan.drive_missing': 'Unidade não especificada.',
         'scan.invalid_target': 'Destino de análise inválido ou não suportado.',
         'scan.system_unavailable': 'Sistema de recuperação não inicializado.',
@@ -314,6 +317,7 @@ API_TRANSLATIONS = {
         'smart.unavailable_short': 'SMART no disponible',
         'smart.invalid_device_path': 'Ruta de dispositivo no válida.',
         'smart.info_unavailable': 'Información SMART no disponible.',
+        'scan.raw_fragments_image': 'La búsqueda de fragmentos requiere una imagen de volumen, análisis profundo y todos los tipos.',
         'scan.drive_missing': 'Unidad no especificada.',
         'scan.invalid_target': 'Destino de escaneo no válido o no compatible.',
         'scan.system_unavailable': 'Sistema de recuperación no inicializado.',
@@ -888,6 +892,7 @@ def start_scan():
         drive_path = data.get('drive')
         requested_mode = data.get('mode', 'quick')
         file_types = data.get('file_types') or None
+        include_raw_fragments = data.get('include_raw_fragments', False)
         scan_lang  = _get_request_lang()
         scan_job_id = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
@@ -900,6 +905,10 @@ def start_scan():
             return _json_response({'success': False, 'error': _api_t('scan.invalid_target', lang=scan_lang)}, 400, no_store=True)
         if file_types is not None and (not isinstance(file_types, list) or not all(isinstance(item, str) for item in file_types)):
             return _json_response({'success': False, 'error': _api_t('common.invalid_request')}, 400, no_store=True)
+        if type(include_raw_fragments) is not bool:
+            return _json_response({'success': False, 'error': _api_t('common.invalid_request')}, 400, no_store=True)
+        if include_raw_fragments and (scan_mode != ScanMode.DEEP or file_types or not os.path.isfile(drive_path)):
+            return _json_response({'success': False, 'error': _api_t('scan.raw_fragments_image')}, 400, no_store=True)
 
         if not recovery_manager:
             return _json_response({'success': False, 'error': _api_t('scan.system_unavailable', lang=scan_lang)}, 503, no_store=True)
@@ -922,7 +931,10 @@ def start_scan():
 
         def _do_scan():
             try:
-                job = recovery_manager.start_scan_only(drive_path, scan_mode, file_types, job_id=scan_job_id, prepared=True)
+                options = {'include_raw_fragments': True} if include_raw_fragments else {}
+                job = recovery_manager.start_scan_only(
+                    drive_path, scan_mode, file_types, job_id=scan_job_id, prepared=True, **options
+                )
                 n   = len(job.scan_results)
                 with _operation_lock, _progress_lock:
                     if recovery_manager.scanner.was_stopped():
@@ -1034,7 +1046,7 @@ def get_scan_results():
                 'pending': True,
             }, no_store=True)
 
-        if not job or not job.scan_results:
+        if not job:
             return _json_response({'success': True, 'results': [], 'total': 0, 'job_id': job.id if job else None}, no_store=True)
 
         results = []
@@ -1052,6 +1064,7 @@ def get_scan_results():
                 'confidence_percent': int(r.confidence * 100),
                 'signature_matched': r.signature_matched,
                 'is_fragmented':     r.is_fragmented,
+                'fragment_kind':     (r.metadata or {}).get('fragment_kind'),
             })
         results.sort(key=lambda x: x['confidence'], reverse=True)
 

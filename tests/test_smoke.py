@@ -913,32 +913,34 @@ def test_api_scan_recover_and_export_smoke(tmp_path, monkeypatch):
         progress = _wait_for(client, _scan_done)
         assert progress["status"] == "completed"
         assert progress["current"] == progress["total"] == 3
-        assert progress["files_found"] == 2
+        assert progress["files_found"] == 3
 
         results_response = client.get("/api/scan/results")
         results_payload = results_response.get_json()
         assert results_response.status_code == 200
         assert "no-store" in results_response.headers["Cache-Control"]
-        assert results_payload["total"] == 2
-        assert {item["extension"] for item in results_payload["results"]} == {"jpg", "png"}
+        assert results_payload["total"] == 3
+        assert {item["extension"] for item in results_payload["results"]} == {"jpg", "png", "txt"}
+        text_entry = next(item for item in results_payload["results"] if item["extension"] == "txt")
+        assert text_entry["signature_matched"] == "filesystem:name"
 
         output_dir = tmp_path / "output"
         output_dir.mkdir()
         recover_response = client.post(
             "/api/recover/start",
-            json={"indices": [0, 1], "output_dir": str(output_dir)},
+            json={"indices": [0, 1, 2], "output_dir": str(output_dir)},
         )
         assert recover_response.status_code == 200
         assert recover_response.get_json()["success"] is True
 
         def _recovery_done():
             payload = client.get("/api/recover/results").get_json()
-            if payload["total"] == 2:
+            if payload["total"] == 3:
                 return payload
             return None
 
         recovery_payload = _wait_for(client, _recovery_done)
-        assert recovery_payload["successful"] == 2
+        assert recovery_payload["successful"] == 3
         for item in recovery_payload["results"]:
             assert item["success"] is True
             assert Path(item["recovered_path"]).exists()
@@ -1087,6 +1089,29 @@ def test_deep_ntfs_folder_scan_returns_deleted_files_via_mft(tmp_path):
     assert result.metadata["scan_source"] == "ntfs_mft"
     assert result.metadata["source_device"] == str(image_path)
     assert result.metadata["data_runs"] == [{"lcn": 20, "length_clusters": 1}]
+
+
+def test_deep_ntfs_volume_image_recovers_resident_files_outside_catalog(tmp_path):
+    image_path = tmp_path / "ntfs-volume.img"
+    text = b'{"setting": true}\n'
+    _build_ntfs_image(image_path)
+    with image_path.open("r+b") as image:
+        image.seek(512 + 11 * 1024)
+        image.write(_build_mft_record(
+            11, "settings.json", 10, is_dir=False, in_use=False,
+            resident_data=text, real_size=len(text),
+        ))
+    original = image_path.read_bytes()
+    scanner = DiskScanner()
+    results = scanner.scan_drive(str(image_path), ScanMode.DEEP)
+    assert scanner.get_last_scan_context()["strategy"] == "ntfs_volume_metadata"
+    assert [(row.extension, row.size) for row in results] == [("json", len(text))]
+    carved = FileCarver(str(tmp_path / "output")).carve_multiple(str(image_path), results)[0]
+    assert carved.success
+    assert "settings" in Path(carved.recovered_path).name
+    assert Path(carved.recovered_path).read_bytes() == text
+    assert image_path.read_bytes() == original
+    assert scanner.scan_drive(str(image_path), ScanMode.DEEP, ["zip"]) == []
 
 
 def test_deep_ntfs_folder_scan_scores_cluster_bitmap_evidence(tmp_path):
@@ -1858,3 +1883,78 @@ def test_local_path_rejects_empty_and_non_string_input():
     for value in (None, 1, ' ', 'invalid\0path'):
         with pytest.raises(ValueError):
             webapp._normalize_local_path(value)
+
+
+def test_opt_in_fat32_fragments_only_use_unclaimed_free_clusters(tmp_path, monkeypatch):
+    image_path = tmp_path / "fat32-fragments.img"
+    fixture = _build_fat32_deleted_png_image(image_path)
+    cluster_size = fixture["cluster_size"]
+    allocated = fixture["data_offset"] + (4 - fixture["deleted_cluster"]) * cluster_size
+    fragment = fixture["data_offset"] + (5 - fixture["deleted_cluster"]) * cluster_size
+    content = b"Deleted text with no directory entry. " * 4
+    with image_path.open("r+b") as image:
+        image.seek(512 + 4 * 4)
+        image.write(struct.pack("<I", 0x0fffffff))
+        image.seek(allocated)
+        image.write(b"Allocated content must not be returned")
+        image.seek(fragment)
+        image.write(content)
+        image.seek(fragment + cluster_size * 2)
+        image.write(bytes(range(256)) * 2)
+    original = image_path.read_bytes()
+    scanner = DiskScanner()
+    assert [item.extension for item in scanner.scan_drive(str(image_path), ScanMode.DEEP)] == ["png"]
+
+    manager = recovery_module.RecoveryManager(
+        output_dir=str(tmp_path / "output"), logs_dir=str(tmp_path / "test-logs")
+    )
+    monkeypatch.setattr(webapp, "recovery_manager", manager)
+    monkeypatch.setattr(webapp, "smart_monitor", _UnavailableSmartMonitor())
+    with webapp.app.test_client() as client:
+        invalid = client.post("/api/scan/start", json={
+            "drive": str(image_path), "mode": "quick", "include_raw_fragments": True,
+        })
+        assert invalid.status_code == 400
+        assert client.post("/api/scan/start", json={
+            "drive": str(image_path), "mode": "deep", "include_raw_fragments": True,
+        }).status_code == 200
+        _wait_for(client, lambda: (
+            payload if (payload := client.get("/api/scan/progress").get_json()["progress"])["status"] == "completed"
+            else None
+        ))
+        payload = client.get("/api/scan/results").get_json()
+    assert payload["scan_context"]["raw_fragments_status"] == "complete"
+    raw = [item for item in payload["results"] if item["fragment_kind"]]
+    assert [(item["offset"], item["fragment_kind"]) for item in raw] == [
+        (fragment, "text"), (fragment + cluster_size * 2, "binary"),
+    ]
+    assert all(item["extension"] == "bin" for item in raw)
+    candidate = manager.get_current_job().scan_results[raw[0]["index"]]
+    carved = FileCarver(str(tmp_path / "recovered")).carve_file(str(image_path), candidate)
+    assert carved.success
+    assert Path(carved.recovered_path).read_bytes() == original[fragment:fragment + cluster_size]
+    assert image_path.read_bytes() == original
+
+
+def test_opt_in_ntfs_fragments_respect_the_bitmap_and_deleted_file_runs(tmp_path):
+    image_path = tmp_path / "ntfs-fragments.img"
+    bitmap = bytearray(b"\xff" * 16)
+    for cluster in (40, 41):
+        bitmap[cluster // 8] &= ~(1 << (cluster % 8))
+    _build_ntfs_image(image_path, mount_cluster_runs=[(40, 1)], bitmap_data=bytes(bitmap))
+    with image_path.open("r+b") as image:
+        image.seek(40)
+        image.write(struct.pack("<Q", 128))
+        image.seek(510)
+        image.write(b"\x55\xaa")
+        image.seek(40 * 512)
+        image.write(PNG_DATA)
+        image.seek(41 * 512)
+        image.write(b"Example text in a free cluster. " * 4)
+        image.seek(42 * 512)
+        image.write(b"Allocated text must not be included. " * 4)
+
+    scanner = DiskScanner()
+    results = scanner.scan_drive(str(image_path), ScanMode.DEEP, include_raw_fragments=True)
+    assert [(item.extension, item.offset) for item in results] == [("png", 40 * 512), ("bin", 41 * 512)]
+    assert scanner.get_last_scan_context()["raw_fragments_status"] == "complete"

@@ -38,7 +38,8 @@ class WAVParser(FormatParser):
 
         riff_size = struct.unpack_from("<I", header, 4)[0]
         declared_size = riff_size + 8
-        max_end = min(reader.size, offset + size) if size and size > 0 else min(reader.size, offset + declared_size)
+        available = min(reader.size - offset, size) if size is not None else reader.size - offset
+        max_end = offset + min(available, declared_size)
         cursor = offset + 12
         chunks = []
         found_fmt = False
@@ -60,7 +61,7 @@ class WAVParser(FormatParser):
             data_end = data_start + chunk_size
             padded_end = data_end + (chunk_size % 2)
             chunk_name = chunk_id.decode("ascii", errors="replace")
-            if data_end > reader.size or data_end > max_end:
+            if padded_end > max_end:
                 issues.append(f"chunk {chunk_name} exceeds available data")
                 break
 
@@ -78,7 +79,7 @@ class WAVParser(FormatParser):
 
             cursor = padded_end
 
-        coherent_size = declared_size <= reader.size - offset
+        coherent_size = 12 <= declared_size <= available and cursor == offset + declared_size
         found_footer = found_fmt and found_data and coherent_size
         if not coherent_size:
             issues.append("declared RIFF size exceeds available data")

@@ -15,7 +15,7 @@ Security-sensitive areas include:
 
 ## ✅ Supported Versions
 
-Security fixes target the latest release, **1.3.0**, and the `main` branch. Download updates from [GitHub Releases](https://github.com/informigados/revivax/releases).
+Security fixes target the latest release, **1.4.0**, and the `main` branch. Download updates from [GitHub Releases](https://github.com/informigados/revivax/releases).
 
 ## 📣 Reporting a Vulnerability
 

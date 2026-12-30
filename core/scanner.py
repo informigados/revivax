@@ -9,7 +9,7 @@ import struct
 import logging
 import mmap
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
 from dataclasses import dataclass, field
@@ -46,10 +46,15 @@ from .exfat import (
     read_root_directory as read_exfat_root_directory,
 )
 from .candidates import Extent, RecoveryCandidate
-from .formats import JPEGParser, MP3Parser, MP4MOVParser, PDFParser, PNGParser, SQLiteParser, WAVParser, ZIPOpenXMLParser
+from .formats import (
+    CABParser, ISO9660Parser, JPEGParser, MP3Parser, MP4MOVParser, OLEParser, PDFParser, PNGParser,
+    RIFFParser, SQLiteParser, TARParser, WAVParser, ZIPOpenXMLParser,
+)
+from .formats.zip_openxml import MAX_CARVE_SIZE
+from .free_fragments import find_free_fragments
 from .io.media import BytesMediaReader, FileMediaReader
 from .scoring import score_from_validation
-from .signatures import SignatureCatalog
+from .signatures import FileSignature, SignatureCatalog
 
 logger = logging.getLogger(__name__)
 
@@ -61,26 +66,9 @@ OVERLAP_SAFETY_MARGIN = 16
 # Chunk base da varredura profunda, alinhado por setor depois.
 DEEP_SCAN_CHUNK_SIZE = 2 * 1024 * 1024
 
-EXTENSION_CATEGORY_MAP = {
-    'jpg': 'image', 'jpeg': 'image', 'png': 'image', 'gif': 'image', 'bmp': 'image',
-    'tiff': 'image', 'webp': 'image', 'avif': 'image', 'psd': 'image', 'svg': 'image',
-    'ico': 'image',
-    'mp4': 'video', 'avi': 'video', 'mkv': 'video', 'mov': 'video', 'wmv': 'video',
-    'flv': 'video',
-    'mp3': 'audio', 'wav': 'audio', 'flac': 'audio', 'ogg': 'audio', 'aac': 'audio',
-    'm4a': 'audio',
-    'pdf': 'document', 'doc': 'document', 'docx': 'document', 'xls': 'document',
-    'xlsx': 'document', 'ppt': 'document', 'pptx': 'document', 'txt': 'document',
-    'rtf': 'document',
-    'zip': 'archive', 'rar': 'archive', '7z': 'archive', 'gz': 'archive',
-    'bz2': 'archive', 'tar': 'archive',
-    'sqlite': 'database', 'sqlite3': 'database', 'db': 'database',
-}
-
-
 def get_extension_category(extension: str) -> str:
-    """Retorna a categoria funcional de uma extensão."""
-    return EXTENSION_CATEGORY_MAP.get((extension or '').lower(), 'other')
+    signature = SIGNATURES_BY_EXTENSION.get((extension or '').lower().lstrip('.'))
+    return signature.category if signature else 'other'
 
 
 def _normalize_path_for_match(path: str) -> str:
@@ -229,18 +217,6 @@ class ScanResult:
     metadata: Dict = field(default_factory=dict)
 
 
-@dataclass
-class FileSignature:
-    """Assinatura de arquivo para identificação"""
-    name: str
-    extension: str
-    mime_type: str
-    signatures: List[bytes]  # Múltiplas assinaturas possíveis
-    footers: List[bytes] = field(default_factory=list)
-    max_size: int = 100 * 1024 * 1024  # 100MB padrão
-    min_size: int = 0
-
-
 class _HandleMediaReader:
     """Read-at adapter for the existing scanner handle path."""
 
@@ -252,216 +228,23 @@ class _HandleMediaReader:
         self._sector_size = sector_size
 
     def read_at(self, offset: int, size: int) -> bytes:
-        return self._scanner._aligned_read(self._handle, offset, size, self._sector_size)
+        if self._scanner.was_stopped() or not 0 <= offset < self.size or size <= 0:
+            return b''
+        return self._scanner._aligned_read(self._handle, offset, min(size, self.size - offset), self._sector_size)
 
 
-# Assinaturas de arquivos suportados
-FILE_SIGNATURES = [
-    # ── Imagens ────────────────────────────────────────────────
-    FileSignature(
-        name="JPEG Image", extension="jpg", mime_type="image/jpeg",
-        signatures=[b'\xff\xd8\xff\xe0', b'\xff\xd8\xff\xe1',
-                    b'\xff\xd8\xff\xe8', b'\xff\xd8\xff\xdb'],
-        footers=[b'\xff\xd9'],
-        min_size=4 * 1024,          # mínimo 4 KB
-        max_size=50 * 1024 * 1024
-    ),
-    FileSignature(
-        name="PNG Image", extension="png", mime_type="image/png",
-        signatures=[b'\x89PNG\r\n\x1a\n'],
-        footers=[b'IEND\xaeB`\x82'],
-        min_size=1 * 1024,
-        max_size=30 * 1024 * 1024
-    ),
-    FileSignature(
-        name="GIF Image", extension="gif", mime_type="image/gif",
-        signatures=[b'GIF87a', b'GIF89a'],
-        footers=[b'\x00\x3b'],
-        min_size=512,
-        max_size=10 * 1024 * 1024
-    ),
-    FileSignature(
-        name="BMP Image", extension="bmp", mime_type="image/bmp",
-        signatures=[b'BM'],
-        min_size=54,                # BMP header mínimo
-        max_size=20 * 1024 * 1024
-    ),
-    FileSignature(
-        name="TIFF Image", extension="tiff", mime_type="image/tiff",
-        signatures=[b'II*\x00', b'MM\x00*'],
-        min_size=1 * 1024,
-        max_size=50 * 1024 * 1024
-    ),
-    FileSignature(
-        name="WebP Image", extension="webp", mime_type="image/webp",
-        signatures=[b'RIFF\x00\x00\x00\x00WEBP', b'WEBP'],  # mais específico
-        min_size=1 * 1024,
-        max_size=20 * 1024 * 1024
-    ),
-    FileSignature(
-        name="AVIF Image", extension="avif", mime_type="image/avif",
-        signatures=[b'\x00\x00\x00\x20ftypavif'],
-        min_size=1 * 1024,
-        max_size=20 * 1024 * 1024
-    ),
-    FileSignature(
-        name="ICO Icon", extension="ico", mime_type="image/x-icon",
-        signatures=[b'\x00\x00\x01\x00'],
-        min_size=40,
-        max_size=5 * 1024 * 1024
-    ),
-
-    # ── Vídeos ─────────────────────────────────────────────────
-    FileSignature(
-        name="MP4 Video", extension="mp4", mime_type="video/mp4",
-        signatures=[b'ftypmp4', b'ftypisom', b'ftypM4V ', b'ftyp'],
-        min_size=1 * 1024 * 1024,   # vídeos têm > 1 MB
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="AVI Video", extension="avi", mime_type="video/x-msvideo",
-        signatures=[b'RIFF\x00\x00\x00\x00AVI '],  # mais específico que 'RIFF'
-        min_size=1 * 1024 * 1024,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="MKV Video", extension="mkv", mime_type="video/x-matroska",
-        signatures=[b'\x1aE\xdf\xa3'],
-        min_size=1 * 1024 * 1024,
-        max_size=4 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="MOV Video", extension="mov", mime_type="video/quicktime",
-        signatures=[b'ftypqt  ', b'moov'],
-        min_size=1 * 1024 * 1024,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="WMV Video", extension="wmv", mime_type="video/x-ms-wmv",
-        signatures=[b'\x30\x26\xb2\x75\x8e\x66\xcf\x11'],
-        min_size=512 * 1024,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="FLV Video", extension="flv", mime_type="video/x-flv",
-        signatures=[b'FLV\x01'],
-        min_size=512 * 1024,
-        max_size=1 * 1024 * 1024 * 1024
-    ),
-
-    # ── Documentos ─────────────────────────────────────────────
-    FileSignature(
-        name="PDF Document", extension="pdf", mime_type="application/pdf",
-        signatures=[b'%PDF-1.'],
-        footers=[b'%%EOF'],
-        min_size=4 * 1024,
-        max_size=100 * 1024 * 1024
-    ),
-    FileSignature(
-        name="Microsoft Word", extension="doc", mime_type="application/msword",
-        signatures=[b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'],
-        min_size=8 * 1024,
-        max_size=50 * 1024 * 1024
-    ),
-    FileSignature(
-        name="Microsoft Word (OpenXML)", extension="docx",
-        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        signatures=[b'PK\x03\x04'],  # ZIP header — usado por docx/xlsx/pptx
-        min_size=8 * 1024,
-        max_size=50 * 1024 * 1024
-    ),
-    FileSignature(
-        name="Microsoft Excel (OpenXML)", extension="xlsx",
-        mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        signatures=[b'PK\x03\x04\x14\x00\x06\x00'],  # ZIP local file header específico
-        min_size=8 * 1024,
-        max_size=50 * 1024 * 1024
-    ),
-    FileSignature(
-        name="Microsoft PowerPoint (OpenXML)", extension="pptx",
-        mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        signatures=[b'PK\x03\x04\x14\x00\x00\x00'],
-        min_size=16 * 1024,
-        max_size=100 * 1024 * 1024
-    ),
-    FileSignature(
-        name="Rich Text Format", extension="rtf", mime_type="application/rtf",
-        signatures=[b'{\\rtf1'],
-        min_size=1 * 1024,
-        max_size=20 * 1024 * 1024
-    ),
-
-    # ── Áudio ──────────────────────────────────────────────────
-    FileSignature(
-        name="MP3 Audio", extension="mp3", mime_type="audio/mpeg",
-        signatures=[b'ID3'],        # somente ID3 tag — \xff\xfb muito frequente
-        min_size=64 * 1024,
-        max_size=500 * 1024 * 1024
-    ),
-    FileSignature(
-        name="WAV Audio", extension="wav", mime_type="audio/wav",
-        signatures=[b'RIFF\x00\x00\x00\x00WAVE'],  # mais específico
-        min_size=44,
-        max_size=500 * 1024 * 1024
-    ),
-    FileSignature(
-        name="FLAC Audio", extension="flac", mime_type="audio/flac",
-        signatures=[b'fLaC'],
-        min_size=64 * 1024,
-        max_size=500 * 1024 * 1024
-    ),
-    FileSignature(
-        name="OGG Audio", extension="ogg", mime_type="audio/ogg",
-        signatures=[b'OggS'],
-        min_size=64 * 1024,
-        max_size=500 * 1024 * 1024
-    ),
-    FileSignature(
-        name="AAC Audio", extension="aac", mime_type="audio/aac",
-        signatures=[b'\xff\xf1', b'\xff\xf9'],
-        min_size=64 * 1024,
-        max_size=200 * 1024 * 1024
-    ),
-
-    # ── Arquivos Compactados ────────────────────────────────────
-    FileSignature(
-        name="ZIP Archive", extension="zip", mime_type="application/zip",
-        signatures=[b'PK\x03\x04'],
-        footers=[b'PK\x05\x06'],
-        min_size=1 * 1024,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="RAR Archive", extension="rar", mime_type="application/x-rar",
-        signatures=[b'Rar!\x1a\x07\x00', b'Rar!\x1a\x07\x01\x00'],
-        min_size=1 * 1024,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="7-Zip Archive", extension="7z", mime_type="application/x-7z-compressed",
-        signatures=[b"7z\xbc\xaf'\x1c"],
-        min_size=1 * 1024,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="GZIP Archive", extension="gz", mime_type="application/gzip",
-        signatures=[b'\x1f\x8b\x08'],
-        min_size=512,
-        max_size=2 * 1024 * 1024 * 1024
-    ),
-    FileSignature(
-        name="SQLite Database", extension="sqlite", mime_type="application/vnd.sqlite3",
-        signatures=[b'SQLite format 3\x00'],
-        min_size=512,
-        max_size=50 * 1024 * 1024 * 1024
-    ),
-]
+SIGNATURE_CATALOG = SignatureCatalog.load_builtin()
+FILE_SIGNATURES = SIGNATURE_CATALOG.all()
+SIGNATURES_BY_EXTENSION = {signature.extension: signature for signature in FILE_SIGNATURES}
+NAMED_FILES = {
+    basename: signature.extension for signature in FILE_SIGNATURES for basename in signature.basenames
+}
 
 
-
-
-
-
+def filename_extension(name: str) -> str:
+    """Catalog key for extensions, dotfiles and conventional extensionless names."""
+    name = name.casefold()
+    return NAMED_FILES.get(name) or (name.rsplit('.', 1)[1] if '.' in name else '')
 
 
 class DiskScanner:
@@ -479,6 +262,7 @@ class DiskScanner:
         self.last_scan_context: Dict = {}
         zip_parser = ZIPOpenXMLParser()
         mp4_parser = MP4MOVParser()
+        riff_parser = RIFFParser()
         self.format_parsers = {
             'jpg': JPEGParser(),
             'jpeg': JPEGParser(),
@@ -492,10 +276,14 @@ class DiskScanner:
             'sqlite3': SQLiteParser(),
             'db': SQLiteParser(),
             'wav': WAVParser(),
+            'avi': riff_parser,
+            'webp': riff_parser,
+            'tar': TARParser(),
+            'iso': ISO9660Parser(),
+            'cab': CABParser(),
             'zip': zip_parser,
-            'docx': zip_parser,
-            'xlsx': zip_parser,
-            'pptx': zip_parser,
+            **dict.fromkeys(zip_parser.extensions, zip_parser),
+            **dict.fromkeys(OLEParser.extensions, OLEParser()),
         }
         self.stats = {
             'bytes_scanned': 0,
@@ -546,7 +334,8 @@ class DiskScanner:
                    progress_callback: Optional[Callable[[int, int, str], None]] = None,
                    sector_size: int = 512,
                    *,
-                   prepared: bool = False) -> List[ScanResult]:
+                   prepared: bool = False,
+                   include_raw_fragments: bool = False) -> List[ScanResult]:
         """
         Varre um drive ou pasta em busca de arquivos deletados.
 
@@ -563,7 +352,11 @@ class DiskScanner:
             'elapsed_time': 0
         }
         drive_path = _sanitize_scan_target_path(drive_path)
+        if include_raw_fragments and (mode != ScanMode.DEEP or file_types or not os.path.isfile(drive_path)):
+            raise ValueError("A busca de fragmentos requer uma imagem de volume, modo profundo e todos os tipos.")
         self.last_scan_context = get_scan_target_context(drive_path, mode)
+        if include_raw_fragments:
+            self.last_scan_context['raw_fragments_status'] = 'unavailable'
         is_directory_target = os.path.isdir(drive_path)
         if not is_directory_target and self.last_scan_context.get('source_kind') == 'folder':
             self.last_scan_context.update({
@@ -577,7 +370,7 @@ class DiskScanner:
                 'note_code': 'drive_raw_signature',
             })
 
-        signatures = SignatureCatalog.from_signatures(FILE_SIGNATURES).filter_extensions(file_types)
+        signatures = SIGNATURE_CATALOG.filter_extensions(file_types)
 
         # ── Modo pasta: caminho é um diretório acessível ───────────────────────
         if is_directory_target:
@@ -592,7 +385,9 @@ class DiskScanner:
             )
             if context.get('effective_mode') == ScanMode.DEEP.value and context.get('strategy') == 'ntfs_mft':
                 try:
-                    self._scan_folder_deep_ntfs(drive_path, signatures, progress_callback, context)
+                    self._scan_folder_deep_ntfs(
+                        drive_path, signatures, progress_callback, context, include_uncatalogued=not file_types
+                    )
                 except PermissionError as exc:
                     logger.warning("Fallback da varredura profunda em pasta para modo acessível: %s", exc)
                     context.update({
@@ -617,7 +412,25 @@ class DiskScanner:
                 if mode == ScanMode.QUICK:
                     self._quick_scan(drive, drive_size, signatures, progress_callback, sector_size)
                 else:
-                    if self._scan_fat32_filesystem(drive, drive_size, signatures, progress_callback, drive_path):
+                    if self._aligned_read(drive, 3, 8, sector_size) == b'NTFS    ':
+                        try:
+                            self._scan_folder_deep_ntfs(
+                                drive_path, signatures, progress_callback, self.last_scan_context,
+                                include_uncatalogued=not file_types, volume_stream=drive,
+                                volume_size=drive_size, include_raw_fragments=include_raw_fragments,
+                            )
+                        except ValueError as exc:
+                            logger.debug("Metadados NTFS indisponíveis em %s: %s", drive_path, exc)
+                        if (self.results or self.was_stopped()
+                                or self.last_scan_context.get('raw_fragments_status') in {'complete', 'limited', 'incomplete'}):
+                            self.last_scan_context.update(filesystem='NTFS', strategy='ntfs_volume_metadata')
+                            self.stats['elapsed_time'] = time.time() - self.stats['start_time']
+                            return self.results
+                    if self._scan_fat32_filesystem(
+                        drive, drive_size, signatures, progress_callback, drive_path,
+                        include_uncatalogued=not file_types,
+                        include_raw_fragments=include_raw_fragments,
+                    ):
                         self.last_scan_context.update({
                             'filesystem': 'FAT32',
                             'strategy': 'fat32_directory',
@@ -626,7 +439,10 @@ class DiskScanner:
                         self.stats['elapsed_time'] = time.time() - self.stats['start_time']
                         logger.info("Varredura FAT32 concluida. %s arquivos encontrados.", len(self.results))
                         return self.results
-                    if self._scan_exfat_filesystem(drive, drive_size, signatures, progress_callback, drive_path):
+                    if self._scan_exfat_filesystem(
+                        drive, drive_size, signatures, progress_callback, drive_path,
+                        include_uncatalogued=not file_types,
+                    ):
                         self.last_scan_context.update({
                             'filesystem': 'exFAT',
                             'strategy': 'exfat_directory',
@@ -660,6 +476,90 @@ class DiskScanner:
         except Exception as exc:
             logger.debug("Falha no parser %s no offset %s: %s", extension, offset, exc)
             return None
+
+    @staticmethod
+    def _search_signatures(signatures):
+        selected = {signature.extension for signature in signatures}
+        searchable = [signature for signature in signatures if signature.signatures]
+        containers = {signature.container for signature in signatures if signature.container}
+        for extension in sorted(containers - selected):
+            searchable.append(SIGNATURES_BY_EXTENSION[extension])
+        if selected & {'mp4', 'mov'}:
+            for extension in {'mp4', 'mov'} - selected:
+                searchable.append(SIGNATURES_BY_EXTENSION[extension])
+        return searchable, selected
+
+    @staticmethod
+    def _classify_signature(signature, validation):
+        if validation and validation.status != 'corrupt':
+            if signature.extension in ('zip', 'ole') and validation.status == 'valid':
+                return SIGNATURES_BY_EXTENSION[validation.details['extension']]
+            if signature.extension == 'mp4' and validation.details.get('brands', [])[:1] == ['qt  ']:
+                return SIGNATURES_BY_EXTENSION['mov']
+        return signature
+
+    def _raw_candidate(self, drive, reader, anchor, pattern, signature, selected, quick):
+        offset = anchor - signature.offset
+        if offset < 0:
+            return None, anchor + 1
+        limit = min(signature.max_size, reader.size - offset)
+        extension = signature.extension
+        parser = self.format_parsers.get(extension)
+        if signature.require_header:
+            header_size = max(signature.offset + len(pattern) + 12, 32)
+            if not parser.match_header(reader.read_at(offset, min(header_size, limit))):
+                return None, anchor + 1
+
+        estimate = self._estimate_quick_file_size if quick else self._estimate_file_size
+        if extension == 'zip':
+            scan_limit = min(limit, MAX_CARVE_SIZE)
+        elif signature.require_header or extension in ('png', 'sqlite'):
+            scan_limit = limit
+        else:
+            scan_limit = estimate(drive, offset, signature, reader.size)
+        validation = self._validate_format(reader, offset, scan_limit, extension)
+        if extension == 'zip' or signature.require_header:
+            if validation is None or not validation.size_estimate or validation.status == 'corrupt':
+                return None, anchor + 1
+        if extension in ('mp4', 'mov') and any(
+            brand in {'avif', 'avis', 'heic', 'heix', 'mif1', 'msf1', 'M4A '}
+            for brand in validation.details['brands'][:1]
+        ):
+            return None, anchor + 1
+
+        actual = self._classify_signature(signature, validation)
+        size = validation.size_estimate if validation and validation.size_estimate else scan_limit
+        size = min(size, limit)
+        verified_boundary = bool(validation and validation.status == 'valid' and validation.size_estimate)
+        skip = size if verified_boundary else min(size, max(signature.min_size, reader._sector_size * 4))
+        next_anchor = max(anchor + len(pattern), offset + skip)
+        if actual.extension not in selected:
+            return None, next_anchor
+
+        confidence = 0.65 if quick or validation else self._calculate_confidence(drive, offset, signature, size)
+        result = self._build_scan_result(
+            source_id=reader.source_id,
+            offset=offset,
+            size=size,
+            signature=actual,
+            matched_signature=pattern,
+            discovery_method='raw_signature_quick' if quick else 'raw_signature_deep',
+            validation=validation,
+            base_confidence=confidence,
+            has_generic_size=validation is None and not signature.footers,
+            extents=[Extent(offset=offset, length=size)] if size else [],
+        )
+        return result, next_anchor
+
+    @staticmethod
+    def _metadata_signature(known, extension, include_uncatalogued):
+        signature = known.get(extension)
+        if signature or not include_uncatalogued:
+            return signature
+        safe_extension = extension if re.fullmatch(r'[a-z0-9]{1,16}', extension) else 'bin'
+        if re.fullmatch(r'(?:con|aux|nul|prn|com[0-9]|lpt[0-9])', safe_extension):
+            safe_extension = 'bin'
+        return FileSignature(safe_extension.upper(), safe_extension, 'application/octet-stream', [])
 
     def _build_scan_result(
         self,
@@ -699,7 +599,7 @@ class DiskScanner:
                 is_encrypted=is_encrypted,
             )
             confidence = score.to_confidence()
-            if validation is not None and validation.size_estimate and validation.size_estimate > 0:
+            if not has_filesystem_metadata and validation is not None and validation.size_estimate and validation.size_estimate > 0:
                 size = min(size, int(validation.size_estimate)) if size else int(validation.size_estimate)
 
         if isinstance(matched_signature, (bytes, bytearray)):
@@ -733,6 +633,41 @@ class DiskScanner:
             metadata=candidate.metadata_with_analysis(),
         )
 
+    def _append_raw_fragments(self, reader, cluster_size, sector_size, start, count, is_free, progress_callback):
+        claimed = [
+            (extent['offset'], extent['offset'] + extent['length'])
+            for result in self.results
+            for extent in result.metadata.get('extents', [])
+            if not extent['sparse']
+        ]
+
+        def checkpoint():
+            self._check_pause()
+            return not self.was_stopped()
+
+        def progress(current, total):
+            if progress_callback:
+                progress_callback(current, total, "Inspecionando espaço não alocado")
+
+        fragments, status, bytes_examined = find_free_fragments(
+            reader, cluster_size=cluster_size, sector_size=sector_size, start=start,
+            count=count, is_free=is_free, extents=claimed, checkpoint=checkpoint, progress=progress,
+        )
+        for fragment in fragments:
+            source_extent = {'offset': fragment.offset, 'length': fragment.size}
+            self.results.append(ScanResult(
+                offset=fragment.offset, size=fragment.size, file_type="Raw fragment", extension="bin",
+                confidence=0.25, signature_matched="allocation-map",
+                metadata={
+                    'source_device': reader.source_id, 'source_extents': [source_extent],
+                    'discovery_method': 'unallocated_fragment',
+                    'fragment_kind': fragment.kind, 'sample_entropy': fragment.entropy,
+                },
+            ))
+        self.stats['files_found'] += len(fragments)
+        self.stats['bytes_scanned'] += bytes_examined
+        self.last_scan_context['raw_fragments_status'] = status
+
     @staticmethod
     def _is_windows_device_path(path: str) -> bool:
         """Distingue volumes/discos crus de arquivos comuns no Windows."""
@@ -742,6 +677,31 @@ class DiskScanner:
         return len(normalized) in (2, 3) and normalized[1] == ':' and (
             len(normalized) == 2 or normalized[2] == '\\'
         )
+
+    def _identify_accessible_file(self, reader, name_signature, patterns, selected, header_length):
+        header = reader.read_at(0, header_length)
+        for signature, magic in patterns:
+            if header[signature.offset:signature.offset + len(magic)] != magic:
+                continue
+            validation = self._validate_format(reader, 0, reader.size, signature.extension)
+            if signature.require_header and (
+                validation is None or not validation.found_header or validation.status == 'corrupt'
+            ):
+                continue
+            actual = self._classify_signature(signature, validation)
+            if name_signature and name_signature.alias_for == actual.extension:
+                actual = name_signature
+            if name_signature and name_signature.metadata_family == actual.extension:
+                if name_signature.extension in selected:
+                    return name_signature, 'filesystem:name', None
+                return None
+            if actual.extension in selected:
+                return actual, magic, validation
+            return None
+
+        if name_signature and name_signature.extension in selected:
+            return name_signature, 'filesystem:name', None
+        return None
 
     def _scan_folder(self,
                      folder_path: str,
@@ -754,6 +714,13 @@ class DiskScanner:
         logger.info(f"Modo pasta: varredura em tempo real iniciada em '{folder_path}'")
 
         file_counts = {'image': 0, 'video': 0, 'audio': 0, 'document': 0, 'archive': 0, 'other': 0}
+
+        searchable, selected = self._search_signatures(signatures)
+        patterns = sorted(
+            ((sig, magic) for sig in searchable for magic in sig.signatures),
+            key=lambda item: len(item[1]), reverse=True,
+        )
+        header_length = max((sig.offset + len(magic) for sig, magic in patterns), default=0)
 
         idx = 0
         for dirpath, dirnames, filenames in os.walk(folder_path):
@@ -779,50 +746,38 @@ class DiskScanner:
                     break
 
                 filepath = os.path.join(dirpath, fn)
+                if os.path.islink(filepath) or not os.path.isfile(filepath):
+                    continue
                 
                 try:
                     file_size = os.path.getsize(filepath)
                     self.stats['bytes_scanned'] += file_size
 
-                    with open(filepath, 'rb') as f:
-                        header = f.read(32)
-
-                    for sig in signatures:
-                        matched = False
-                        for magic in sig.signatures:
-                            if header[:len(magic)] == magic:
-                                metadata = {
-                                    'original_path': filepath,
-                                    'filename': fn,
-                                }
-                                validation = None
-                                try:
-                                    with FileMediaReader(filepath) as reader:
-                                        validation = self._validate_format(reader, 0, file_size, sig.extension)
-                                except (OSError, ValueError) as exc:
-                                    logger.debug("Falha ao validar formato de %s: %s", filepath, exc)
-
-                                result = self._build_scan_result(
-                                    source_id=filepath,
-                                    offset=idx,
-                                    size=file_size,
-                                    signature=sig,
-                                    matched_signature=magic,
-                                    discovery_method='filesystem_walk',
-                                    metadata=metadata,
-                                    validation=validation,
-                                    base_confidence=0.9,
-                                    has_filesystem_metadata=True,
-                                    has_complete_extents=True,
-                                )
-                                self.results.append(result)
-                                self.stats['files_found'] += 1
-                                cat = get_extension_category(sig.extension)
-                                file_counts[cat] += 1
-                                matched = True
-                                break
-                        if matched:
-                            break
+                    with FileMediaReader(filepath) as reader:
+                        name_signature = SIGNATURES_BY_EXTENSION.get(filename_extension(fn))
+                        match = self._identify_accessible_file(reader, name_signature, patterns, selected, header_length)
+                        if match is not None:
+                            actual, evidence, validation = match
+                            filename = fn
+                            if actual is not name_signature:
+                                filename = Path(fn).with_suffix(f'.{actual.extension}').name
+                            result = self._build_scan_result(
+                                source_id=filepath,
+                                offset=idx,
+                                size=file_size,
+                                signature=actual,
+                                matched_signature=evidence,
+                                discovery_method='filesystem_walk',
+                                metadata={'original_path': filepath, 'filename': filename},
+                                validation=validation,
+                                base_confidence=0.9,
+                                has_filesystem_metadata=True,
+                                has_complete_extents=True,
+                            )
+                            self.results.append(result)
+                            self.stats['files_found'] += 1
+                            category = actual.category
+                            file_counts[category] = file_counts.get(category, 0) + 1
 
                 except (PermissionError, OSError) as exc:
                     logger.debug("Ignorando arquivo inacessível %s: %s", filepath, exc)
@@ -856,18 +811,27 @@ class DiskScanner:
         signatures: List[FileSignature],
         progress_callback: Optional[Callable] = None,
         context: Optional[Dict] = None,
+        *,
+        include_uncatalogued: bool = False,
+        volume_stream=None,
+        volume_size: int = 0,
+        include_raw_fragments: bool = False,
     ) -> None:
         context = context or get_scan_target_context(folder_path, ScanMode.DEEP)
         source_device = context.get('volume_device') or folder_path
-        mountpoint = context.get('volume_mountpoint') or Path(folder_path).anchor
-        normalized_folder = _normalize_path_for_match(folder_path)
-        normalized_mount = _normalize_path_for_match(mountpoint)
-        relative_folder = normalized_folder[len(normalized_mount):].strip('\\/')
-        folder_components = [part for part in relative_folder.split('\\') if part]
+        mountpoint = ''
+        folder_components = []
+        if volume_stream is None:
+            mountpoint = context.get('volume_mountpoint') or Path(folder_path).anchor
+            normalized_folder = _normalize_path_for_match(folder_path)
+            normalized_mount = _normalize_path_for_match(mountpoint)
+            relative_folder = normalized_folder[len(normalized_mount):].strip('\\/')
+            folder_components = [part for part in relative_folder.split('\\') if part]
         signature_by_extension = {sig.extension.lower(): sig for sig in signatures}
         file_counts = {'image': 0, 'video': 0, 'audio': 0, 'document': 0, 'archive': 0, 'other': 0}
 
-        with self._open_source_stream(source_device) as stream:
+        with (self._open_source_stream(source_device) if volume_stream is None else nullcontext(volume_stream)) as stream:
+            stream.seek(0)
             volume_info = read_boot_sector(stream)
             if progress_callback:
                 progress_callback(0, 0, "Lendo metadados NTFS ($MFT)...")
@@ -912,13 +876,14 @@ class DiskScanner:
                 logger.debug("Falha ao carregar $UsnJrnl NTFS de %s: %s", source_device, exc)
 
             build_full_paths(records)
-            folder_record_number = resolve_folder_record(records, folder_components)
-            if folder_record_number is None:
-                if progress_callback:
-                    progress_callback(scanned_records, scanned_records, "Pasta não localizada na árvore NTFS atual.")
-                return
-
-            descendants = collect_descendants(records, folder_record_number)
+            descendants = records
+            if volume_stream is None:
+                folder_record_number = resolve_folder_record(records, folder_components)
+                if folder_record_number is None:
+                    if progress_callback:
+                        progress_callback(scanned_records, scanned_records, "Pasta não localizada na árvore NTFS atual.")
+                    return
+                descendants = collect_descendants(records, folder_record_number)
 
             for record_number in sorted(descendants):
                 if self._stop_event.is_set():
@@ -931,15 +896,16 @@ class DiskScanner:
                 streams = record.data_streams or []
                 for stream in streams:
                     stream_display_name = stream.name or record.name
-                    extension_source = stream_display_name if '.' in stream_display_name else record.name
-                    extension = extension_source.rsplit('.', 1)[-1].lower() if '.' in extension_source else ''
-                    signature = signature_by_extension.get(extension)
+                    extension = filename_extension(stream_display_name) or filename_extension(record.name)
+                    signature = self._metadata_signature(signature_by_extension, extension, include_uncatalogued)
                     if not signature:
                         continue
                     if stream.resident_data is None and not stream.data_runs:
                         continue
 
-                    original_path = mountpoint.rstrip('\\/') + ('\\' if record.full_path else '') + record.full_path
+                    original_path = record.full_path or record.name
+                    if mountpoint:
+                        original_path = mountpoint.rstrip('\\/') + '\\' + original_path.lstrip('\\/')
                     if stream.name:
                         original_path = f"{original_path}:{stream.name}"
 
@@ -1066,12 +1032,28 @@ class DiskScanner:
                     category = get_extension_category(signature.extension)
                     file_counts[category] = file_counts.get(category, 0) + 1
 
+            if include_raw_fragments and cluster_bitmap and not self.was_stopped():
+                boot = self._aligned_read(volume_stream, 0, 512, volume_info.bytes_per_sector)
+                if len(boot) == 512 and boot[510:512] == b'\x55\xaa':
+                    total_sectors = int.from_bytes(boot[40:48], 'little')
+                    cluster_count = total_sectors // volume_info.sectors_per_cluster
+                    if (cluster_count > 1 and total_sectors * volume_info.bytes_per_sector <= volume_size
+                            and len(cluster_bitmap.data) * 8 >= cluster_count):
+                        reader = _HandleMediaReader(
+                            self, volume_stream, source_device, volume_size, volume_info.bytes_per_sector
+                        )
+                        self._append_raw_fragments(
+                            reader, volume_info.cluster_size, volume_info.bytes_per_sector,
+                            0, cluster_count - 1, lambda index: cluster_bitmap.is_allocated(index) is False,
+                            progress_callback,
+                        )
+
             if progress_callback:
                 progress_callback(
                     scanned_records,
                     scanned_records,
                     (
-                        f"Varredura profunda em pasta (NTFS) concluída • "
+                        f"Varredura de metadados NTFS concluída • "
                         f"{self.stats['files_found']} encontrados • "
                         f"Imagens: {file_counts['image']} • "
                         f"Vídeos: {file_counts['video']} • "
@@ -1259,6 +1241,9 @@ class DiskScanner:
         signatures: List[FileSignature],
         progress_callback: Optional[Callable] = None,
         source_id: str = "scan-source",
+        *,
+        include_uncatalogued: bool = False,
+        include_raw_fragments: bool = False,
     ) -> bool:
         try:
             volume_info = read_fat32_boot_sector(drive)
@@ -1284,8 +1269,8 @@ class DiskScanner:
             if entry.is_directory or entry.size <= 0 or entry.start_cluster < 2:
                 continue
 
-            extension = entry.name.rsplit('.', 1)[-1].lower() if '.' in entry.name else ''
-            signature = signature_by_extension.get(extension)
+            extension = filename_extension(entry.name)
+            signature = self._metadata_signature(signature_by_extension, extension, include_uncatalogued)
             if not signature:
                 continue
 
@@ -1392,6 +1377,25 @@ class DiskScanner:
                     f"Lendo diretorios FAT32... {scanned_entries} entradas analisadas • {self.stats['files_found']} encontrados",
                 )
 
+        if include_raw_fragments and not self.was_stopped():
+            declared_end = volume_info.total_sectors * volume_info.bytes_per_sector
+            cluster_count = (declared_end - volume_info.data_offset) // volume_info.cluster_size
+            flags = int.from_bytes(media_reader.read_at(40, 2), 'little')
+            if flags & 0x80:
+                trustworthy_fat = (flags & 0xf) == 0
+            else:
+                trustworthy_fat = volume_info.fat_count == 1 or (
+                    volume_info.fat_count == 2 and len(fat) <= 64 * 1024 * 1024
+                    and media_reader.read_at(volume_info.fat_offset + len(fat), len(fat)) == fat
+                )
+            if trustworthy_fat and 0 < cluster_count <= len(fat) // 4 - 2 and declared_end <= drive_size:
+                self._append_raw_fragments(
+                    media_reader, volume_info.cluster_size, volume_info.bytes_per_sector,
+                    volume_info.data_offset, cluster_count,
+                    lambda index: index + 2 != volume_info.root_cluster and fat32_is_cluster_free(fat, index + 2),
+                    progress_callback,
+                )
+
         if progress_callback:
             progress_callback(
                 scanned_entries,
@@ -1412,6 +1416,8 @@ class DiskScanner:
         signatures: List[FileSignature],
         progress_callback: Optional[Callable] = None,
         source_id: str = "scan-source",
+        *,
+        include_uncatalogued: bool = False,
     ) -> bool:
         try:
             volume_info = read_exfat_boot_sector(drive)
@@ -1439,8 +1445,8 @@ class DiskScanner:
             if entry.is_directory or entry.size <= 0 or entry.start_cluster < 2:
                 continue
 
-            extension = entry.name.rsplit('.', 1)[-1].lower() if '.' in entry.name else ''
-            signature = signature_by_extension.get(extension)
+            extension = filename_extension(entry.name)
+            signature = self._metadata_signature(signature_by_extension, extension, include_uncatalogued)
             if not signature:
                 continue
 
@@ -1563,18 +1569,17 @@ class DiskScanner:
         """
         CHUNK   = 16 * 1024 * 1024   # 16 MB — sweet spot para HDDs e SSDs
         CHUNK   = (CHUNK // sector_size) * sector_size
-        max_sig = max((len(pattern) for sig in signatures for pattern in sig.signatures), default=16)
+        searchable, selected = self._search_signatures(signatures)
+        flat_sigs = sorted(
+            ((pattern, sig) for sig in searchable for pattern in sig.signatures),
+            key=lambda item: len(item[0]), reverse=True,
+        )
+        if not flat_sigs:
+            return
+        max_sig = len(flat_sigs[0][0])
         OVERLAP = ((max_sig + OVERLAP_SAFETY_MARGIN + sector_size - 1) // sector_size) * sector_size
+        file_counts = dict.fromkeys((item.category for item in FILE_SIGNATURES), 0)
 
-        file_counts = {'image':0,'video':0,'audio':0,'document':0,'archive':0,'other':0}
-
-        # Pre-build flat sig list ONCE — sorted by pattern length desc
-        flat_sigs = []
-        for sig in signatures:
-            min_skip = max(sig.min_size, sector_size * 4)
-            for pattern in sig.signatures:
-                flat_sigs.append((pattern, sig, min_skip))
-        flat_sigs.sort(key=lambda x: len(x[0]), reverse=True)
         source_id = self.last_scan_context.get('volume_device') or "scan-source"
         media_reader = _HandleMediaReader(self, drive, source_id, drive_size, sector_size)
 
@@ -1602,9 +1607,8 @@ class DiskScanner:
                 best_pos    = -1
                 best_pat    = b''
                 best_obj    = None
-                best_skip   = sector_size * 4
 
-                for pattern, sig, min_skip in flat_sigs:
+                for pattern, sig in flat_sigs:
                     found = search_buf.find(pattern, buf_pos)
                     if found == -1:
                         continue
@@ -1613,38 +1617,19 @@ class DiskScanner:
                         best_pos  = found
                         best_pat  = pattern
                         best_obj  = sig
-                        best_skip = min_skip
 
                 if best_pos == -1 or buf_base + best_pos >= limit:
                     break
 
-                absolute_pos = buf_base + best_pos
-                if best_obj is not None:
-                    file_size = self._estimate_quick_file_size(
-                        drive,
-                        start_offset=absolute_pos,
-                        signature=best_obj,
-                        drive_size=drive_size,
-                    )
-                    validation = self._validate_format(media_reader, absolute_pos, file_size, best_obj.extension)
-                    result = self._build_scan_result(
-                        source_id=media_reader.source_id,
-                        offset=absolute_pos,
-                        size=file_size,
-                        signature=best_obj,
-                        matched_signature=best_pat,
-                        discovery_method='raw_signature_quick',
-                        validation=validation,
-                        base_confidence=0.65,
-                        has_generic_size=validation is None and not best_obj.footers,
-                        extents=[Extent(offset=absolute_pos, length=file_size)] if file_size else [],
-                    )
+                result, resume_at = self._raw_candidate(
+                    drive, media_reader, buf_base + best_pos, best_pat, best_obj, selected, quick=True
+                )
+                if result:
                     self.results.append(result)
                     self.stats['files_found'] += 1
-                    cat = get_extension_category(best_obj.extension)
-                    file_counts[cat] = file_counts.get(cat, 0) + 1
-
-                buf_pos = best_pos + min(best_skip, max(file_size, len(best_pat)))
+                    category = get_extension_category(result.extension)
+                    file_counts[category] = file_counts.get(category, 0) + 1
+                buf_pos = resume_at - buf_base
             next_offset = max(buf_base + buf_pos, limit)
 
         try:
@@ -1704,7 +1689,7 @@ class DiskScanner:
 
                     self.stats['bytes_scanned'] += len(chunk)
                     current_pos = chunk_end
-                    prev_tail = search_buf[-deferred:] if deferred else b
+                    prev_tail = search_buf[-deferred:] if deferred else b''
 
                     if progress_callback:
                         pct_msg = (
@@ -1731,20 +1716,19 @@ class DiskScanner:
                    sector_size: int):
         """Varredura profunda com overlap entre chunks e checagem byte a byte."""
         chunk_size = max((DEEP_SCAN_CHUNK_SIZE // sector_size) * sector_size, sector_size)
-        max_sig_len = max((len(pattern) for sig in signatures for pattern in sig.signatures), default=16)
-        overlap = max_sig_len - 1
-
-        file_counts = {'image': 0, 'video': 0, 'audio': 0, 'document': 0, 'archive': 0, 'other': 0}
-        source_id = self.last_scan_context.get('volume_device') or "scan-source"
-        media_reader = _HandleMediaReader(self, drive, source_id, drive_size, sector_size)
-
+        searchable, selected = self._search_signatures(signatures)
         patterns = {}
-        for signature in signatures:
+        for signature in searchable:
             for pattern in signature.signatures:
                 patterns.setdefault(pattern, signature)
-        matcher = re.compile(b'|'.join(re.escape(pattern) for pattern in patterns))
         if not patterns:
             return
+        ordered_patterns = sorted(patterns, key=len, reverse=True)
+        overlap = len(ordered_patterns[0]) - 1
+        matcher = re.compile(b'|'.join(re.escape(pattern) for pattern in ordered_patterns))
+        file_counts = dict.fromkeys((item.category for item in FILE_SIGNATURES), 0)
+        source_id = self.last_scan_context.get('volume_device') or "scan-source"
+        media_reader = _HandleMediaReader(self, drive, source_id, drive_size, sector_size)
 
         current_pos = 0
         next_offset = 0
@@ -1779,30 +1763,14 @@ class DiskScanner:
 
                 matched_signature = match.group()
                 sig = patterns[matched_signature]
-                absolute_pos = buffer_base + match.start()
-                file_size = self._estimate_file_size(drive, absolute_pos, sig, drive_size)
-                confidence = self._calculate_confidence(drive, absolute_pos, sig, file_size)
-                validation = self._validate_format(media_reader, absolute_pos, file_size, sig.extension)
-                result = self._build_scan_result(
-                    source_id=media_reader.source_id,
-                    offset=absolute_pos,
-                    size=file_size,
-                    signature=sig,
-                    matched_signature=matched_signature,
-                    discovery_method='raw_signature_deep',
-                    validation=validation,
-                    base_confidence=confidence,
-                    has_generic_size=validation is None and not sig.footers,
-                    extents=[Extent(offset=absolute_pos, length=file_size)] if file_size else [],
+                result, next_offset = self._raw_candidate(
+                    drive, media_reader, buffer_base + match.start(), matched_signature, sig, selected, quick=False
                 )
-                self.results.append(result)
-                self.stats['files_found'] += 1
-                cat = get_extension_category(sig.extension)
-                file_counts[cat] = file_counts.get(cat, 0) + 1
-                next_offset = absolute_pos + max(
-                    len(matched_signature),
-                    min(file_size, max(sig.min_size, sector_size * 4))
-                )
+                if result:
+                    self.results.append(result)
+                    self.stats['files_found'] += 1
+                    category = get_extension_category(result.extension)
+                    file_counts[category] = file_counts.get(category, 0) + 1
             next_offset = max(next_offset, buffer_base + last_start)
 
             self.stats['bytes_scanned'] += len(chunk)

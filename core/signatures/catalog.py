@@ -1,42 +1,83 @@
-"""
-Signature catalog abstraction.
-
-The built-in signature data is still defined in ``core.scanner`` during this
-foundation phase. This wrapper gives the scanner and UI a single catalog API
-before the data is moved to a versioned JSON catalog.
-"""
+﻿"""Load the built-in catalog of binary signatures."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Iterable, List, Optional
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import re
+from typing import Iterable
+
+
+@dataclass
+class FileSignature:
+    name: str
+    extension: str
+    mime_type: str
+    signatures: list[bytes]
+    footers: list[bytes] = field(default_factory=list)
+    max_size: int = 100 * 1024 * 1024
+    min_size: int = 0
+    offset: int = 0
+    require_header: bool = False
+    container: str | None = None
+    category: str = "other"
+    alias_for: str | None = None
+    metadata_family: str | None = None
+    text: bool = False
+    basenames: list[str] = field(default_factory=list)
 
 
 @dataclass
 class SignatureCatalog:
-    signatures: List[object]
+    signatures: list[FileSignature]
 
     @classmethod
-    def from_signatures(cls, signatures: Iterable[object]) -> "SignatureCatalog":
+    def from_signatures(cls, signatures: Iterable[FileSignature]) -> SignatureCatalog:
         return cls(list(signatures))
 
-    def all(self) -> List[object]:
+    @classmethod
+    def load_builtin(cls) -> SignatureCatalog:
+        path = Path(__file__).with_name("builtin.json")
+        records = json.loads(path.read_text(encoding="utf-8"))
+        signatures = []
+        for record in records:
+            for key in ("signatures", "footers"):
+                record[key] = [bytes.fromhex(value) for value in record.get(key, [])]
+            signature = FileSignature(**record)
+            if not 0 <= signature.min_size <= signature.max_size or signature.offset < 0:
+                raise ValueError(f"Invalid signature bounds for {signature.extension}")
+            if any(not pattern for pattern in signature.signatures + signature.footers):
+                raise ValueError(f"Empty pattern for {signature.extension}")
+            if not re.fullmatch(r"[a-z0-9]{1,16}", signature.extension):
+                raise ValueError(f"Invalid catalog extension: {signature.extension}")
+            signatures.append(signature)
+        by_extension = {signature.extension: signature for signature in signatures}
+        if len(by_extension) != len(signatures):
+            raise ValueError("Duplicate catalog extensions")
+        for signature in signatures:
+            family = signature.alias_for or signature.container
+            if family and (family not in by_extension or not by_extension[family].signatures):
+                raise ValueError(f"Unrecognized signature family: {family}")
+        return cls(signatures)
+
+    def all(self) -> list[FileSignature]:
         return list(self.signatures)
 
-    def filter_extensions(self, extensions: Optional[Iterable[str]]) -> List[object]:
+    def filter_extensions(self, extensions: Iterable[str] | None) -> list[FileSignature]:
         if not extensions:
             return self.all()
         wanted = {extension.lower().lstrip(".") for extension in extensions}
-        return [
-            signature
+        wanted.update(
+            signature.alias_for
             for signature in self.signatures
-            if getattr(signature, "extension", "").lower() in wanted
+            if signature.extension in wanted and signature.alias_for
+        )
+        return [
+            signature for signature in self.signatures
+            if signature.extension in wanted or signature.alias_for in wanted
         ]
 
-    def by_extension(self, extension: str) -> List[object]:
+    def by_extension(self, extension: str) -> list[FileSignature]:
         normalized = (extension or "").lower().lstrip(".")
-        return [
-            signature
-            for signature in self.signatures
-            if getattr(signature, "extension", "").lower() == normalized
-        ]
+        return [signature for signature in self.signatures if signature.extension == normalized]

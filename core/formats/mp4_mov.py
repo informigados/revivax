@@ -64,13 +64,15 @@ class MP4MOVParser(FormatParser):
         has_mdat = False
         coherent_end = box_start
 
-        while cursor + 8 <= max_end:
+        while cursor + 8 <= max_end and len(boxes) < 65536:
             box_header = reader.read_at(cursor, 8)
             if len(box_header) < 8:
                 issues.append("truncated box header")
                 break
             box_size = struct.unpack(">I", box_header[:4])[0]
             box_type_raw = box_header[4:8]
+            if has_ftyp and (box_type_raw == b"ftyp" or not all(32 <= byte <= 126 for byte in box_type_raw)):
+                break
             box_type = box_type_raw.decode("ascii", errors="replace")
             header_size = 8
             if box_size == 1:
@@ -81,6 +83,9 @@ class MP4MOVParser(FormatParser):
                 box_size = struct.unpack(">Q", large_size_raw)[0]
                 header_size = 16
             elif box_size == 0:
+                if box_type_raw != b"mdat" or max_end != reader.size:
+                    issues.append("unbounded box size")
+                    break
                 box_size = max_end - cursor
 
             if box_size < header_size:
@@ -89,6 +94,9 @@ class MP4MOVParser(FormatParser):
             box_end = cursor + box_size
             if box_end > reader.size or box_end > max_end:
                 issues.append(f"box {box_type} exceeds available data")
+                break
+            if not has_ftyp and not (header_size + 8 <= box_size <= 4096):
+                issues.append("invalid ftyp box size")
                 break
 
             boxes.append({"type": box_type, "offset": cursor - box_start, "size": int(box_size)})

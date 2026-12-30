@@ -2,14 +2,19 @@ const TRANSLATIONS = Object.assign({}, window.REVIVAX_TRANSLATIONS || {});
 const LANGUAGE_CODES = { 'pt-BR': 'PT-BR', 'pt-PT': 'PT-PT', en: 'EN', es: 'ES' };
 const colorPreference = matchMedia('(prefers-color-scheme: light)');
 const desktopNavigation = matchMedia('(min-width: 1000px)');
-const CATEGORY_EXTENSION_MAP = {
-  image: ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'webp', 'avif', 'ico', 'heic', 'raw'],
-  video: ['mp4', 'mov', 'avi', 'mkv', 'wmv', 'flv', 'webm', 'm4v', '3gp', 'mpeg', 'mpg'],
-  audio: ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus'],
-  document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'odt', 'ods', 'rtf'],
-  archive: ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'iso'],
+const FILE_CATEGORIES = {
+  document: ['documents', 'fa-file-lines'],
+  development: ['development', 'fa-code'],
+  database: ['databases', 'fa-database'],
+  image: ['images', 'fa-image'],
+  design: ['design', 'fa-pen-ruler'],
+  audio: ['audio', 'fa-music'],
+  video: ['videos', 'fa-video'],
+  archive: ['archives', 'fa-file-zipper'],
+  disk: ['disk', 'fa-hard-drive'],
+  system: ['system', 'fa-cubes'],
+  other: ['other', 'fa-file'],
 };
-
 const savedLanguage = localStorage.getItem('revivax-lang');
 let currentLang = Object.hasOwn(LANGUAGE_CODES, savedLanguage) ? savedLanguage : 'pt-BR';
 
@@ -34,6 +39,7 @@ function applyTranslations() {
     el.setAttribute('aria-label', t(el.dataset.i18nLabel));
   });
 
+  document.getElementById('catalog-search').placeholder = t('catalog.search');
   const folderInput = document.getElementById('scan-folder-path');
   if (folderInput) folderInput.placeholder = t('recovery.folderPlaceholder');
   const recoveryOutput = document.getElementById('recovery-output-dir');
@@ -121,6 +127,7 @@ function setLanguage(lang) {
   setScanSource(document.getElementById('scan-source').value);
   updateDriveSelect();
   updateFileTypesFilter();
+  renderFileCatalog();
   updateRecoverButton();
   if (!document.getElementById('scan-results').classList.contains('hidden')) displayScanResults();
   if (state.currentSection === 'smart') loadSmartData();
@@ -202,7 +209,8 @@ document.addEventListener('keydown', event => {
 const state = {
   currentSection: 'dashboard',
   drives: [],
-  fileTypes: [],
+  fileTypes: {},
+  extensionCategories: new Map(),
   scanResults: [],
   selectedFiles: new Set(),
   currentJob: null,
@@ -233,6 +241,7 @@ async function initApp() {
 }
 
 function setupEventListeners() {
+  document.getElementById('catalog-search').addEventListener('input', renderFileCatalog);
   document.getElementById('select-all')?.addEventListener('change', e => {
     setPageSelection(e.target.checked);
   });
@@ -245,27 +254,12 @@ function setupEventListeners() {
   });
   document.getElementById('scan-mode')?.addEventListener('change', () => {
     renderFolderScanLegend();
+    updateRawFragmentsOption();
   });
 }
 
-function translateCategory(cat) {
-  return {
-    image: t('category.image'),
-    video: t('category.video'),
-    document: t('category.document'),
-    audio: t('category.audio'),
-    archive: t('category.archive'),
-  }[cat] || capitalize(cat);
-}
-
-function pluralCategoryLabel(cat) {
-  return {
-    image: t('category.images'),
-    video: t('category.videos'),
-    audio: t('category.audio'),
-    document: t('category.documents'),
-    archive: t('category.archives'),
-  }[cat] || capitalize(cat);
+function translateCategory(category) {
+  return t(`category.${FILE_CATEGORIES[category]?.[0] || 'other'}`);
 }
 
 function getEstimateDescription(estimate) {
@@ -551,7 +545,14 @@ function updateDriveSelect() {
 async function loadFileTypes() {
   try {
     const response = await apiGet('/file-types');
-    if (response.success) { state.fileTypes = response.categories; updateFileTypesFilter(); }
+    if (response.success) {
+      state.fileTypes = response.categories;
+      state.extensionCategories = new Map(
+        Object.entries(state.fileTypes).flatMap(([category, items]) => items.map(item => [item.extension, category]))
+      );
+      updateFileTypesFilter();
+      renderFileCatalog();
+    }
   } catch (error) { console.error('Erro ao carregar tipos:', error); }
 }
 
@@ -567,29 +568,44 @@ function updateFileTypesFilter() {
   allLabel.className = 'inline-flex items-center px-3 py-1 bg-primary/20 text-primary rounded-full text-sm cursor-pointer hover:bg-primary/30 transition';
   allLabel.innerHTML = `<input type="checkbox" value="all" ${selectAll ? 'checked' : ''} class="mr-2 file-type-checkbox" onchange="toggleAllFileTypes(this)">${t('filter.allTypes')}`;
   container.appendChild(allLabel);
-  ['image','video','document','audio','archive'].forEach(cat => {
+  Object.keys(FILE_CATEGORIES).forEach(cat => {
     if (state.fileTypes[cat]) {
       const label = document.createElement('label');
       label.className = 'inline-flex items-center px-3 py-1 bg-gray-800 text-gray-300 rounded-full text-sm cursor-pointer hover:bg-gray-700 transition';
-      label.innerHTML = `<input type="checkbox" value="${cat}" ${previousSelection.has(cat) ? 'checked' : ''} class="mr-2 file-type-checkbox" onchange="updateFileTypeSelection()"> ${getCategoryIcon(cat)} ${pluralCategoryLabel(cat)}`;
+      label.innerHTML = `<input type="checkbox" value="${cat}" ${previousSelection.has(cat) ? 'checked' : ''} class="mr-2 file-type-checkbox" onchange="updateFileTypeSelection()"> <i class="fas ${FILE_CATEGORIES[cat][1]} mr-1" aria-hidden="true"></i> ${translateCategory(cat)}`;
       container.appendChild(label);
     }
   });
 }
 
-function getCategoryIcon(c) {
-  return {'image':'<i class="fas fa-image mr-1"></i>','video':'<i class="fas fa-video mr-1"></i>',
-          'document':'<i class="fas fa-file-lines mr-1"></i>','audio':'<i class="fas fa-music mr-1"></i>',
-          'archive':'<i class="fas fa-file-zipper mr-1"></i>'}[c] || '<i class="fas fa-file mr-1"></i>';
+function getCategoryByExtension(extension) {
+  return state.extensionCategories.get(String(extension || '').toLowerCase()) || 'other';
 }
 
-function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-function getCategoryByExtension(extension) {
-  const ext = String(extension || '').toLowerCase();
-  for (const [category, extensions] of Object.entries(CATEGORY_EXTENSION_MAP)) {
-    if (extensions.includes(ext)) return category;
+function renderFileCatalog() {
+  const catalog = document.getElementById('catalog-groups');
+  const query = document.getElementById('catalog-search').value.trim().toLocaleLowerCase();
+  const groups = [];
+  for (const category of Object.keys(FILE_CATEGORIES)) {
+    const items = (state.fileTypes[category] || []).filter(item => (
+      [item.extension, `.${item.extension}`, item.name, ...(item.basenames || [])]
+        .some(value => value.toLocaleLowerCase().includes(query))
+    ));
+    if (!items.length) continue;
+    const chips = items.map(item => {
+      const label = item.basenames?.length ? item.name : `.${item.extension}`;
+      const method = item.detection === 'signature' ? 'signature' : 'metadata';
+      return `<li class="catalog-item" title="${escapeHtml(item.name).replaceAll('"', '&quot;')}">
+        <code>${escapeHtml(label)}</code>
+        <span class="catalog-method" data-method="${method}">${t(`catalog.${method}`)}</span>
+      </li>`;
+    }).join('');
+    groups.push(`<section class="catalog-group">
+      <h3 class="field-label">${translateCategory(category)} <small>(${items.length})</small></h3>
+      <ul class="catalog-list">${chips}</ul>
+    </section>`);
   }
-  return 'other';
+  catalog.innerHTML = groups.join('') || `<p class="text-sm text-gray-400">${t(query ? 'catalog.noMatch' : 'catalog.empty')}</p>`;
 }
 
 function closeResultsMenu() {
@@ -767,6 +783,15 @@ function toggleForensicImageOptions() {
   options.classList.toggle('hidden', !enabled || !checkbox.checked);
 }
 
+function updateRawFragmentsOption() {
+  const checkbox = document.getElementById('include-raw-fragments');
+  const visible = document.getElementById('scan-source').value === 'folder'
+    && document.getElementById('scan-mode').value === 'deep';
+  document.getElementById('raw-fragments-panel').classList.toggle('hidden', !visible);
+  checkbox.disabled = !visible || isScanning;
+  if (!visible) checkbox.checked = false;
+}
+
 async function browseImageFolderNative() {
   try {
     showToast(t('browse.opening'), 'info');
@@ -848,6 +873,11 @@ async function startScan() {
   }
   const mode      = document.getElementById('scan-mode')?.value || 'quick';
   const fileTypes = getSelectedFileTypes();
+  const includeRawFragments = document.getElementById('include-raw-fragments').checked;
+  if (includeRawFragments && fileTypes) {
+    showToast(t('raw.allTypes'), 'warning');
+    return;
+  }
   const originalTarget = target;
   const imageFirst = scanSource === 'drive' && isForensicImageFirstEnabled();
 
@@ -874,7 +904,7 @@ async function startScan() {
       if (progressBarAfterImage) progressBarAfterImage.style.width = '0%';
     }
 
-    const payload = { drive: target, mode, file_types: fileTypes };
+    const payload = { drive: target, mode, file_types: fileTypes, include_raw_fragments: includeRawFragments };
 
     const response = await apiPost('/scan/start', payload);
     if (response.success) {
@@ -1115,7 +1145,7 @@ function updateScanUI(progress) {
   // Enriquece file_counts com dados dos resultados actuais se os contadores forem zero
   if (state.scanResults && state.scanResults.length > 0 && Object.values(counts).every(v => v === 0)) {
     state.scanResults.forEach(r => {
-      const category = getCategoryByExtension(r.extension);
+      const category = r.category || getCategoryByExtension(r.extension);
       if (category !== 'other') counts[category] = (counts[category] || 0) + 1;
     });
   }
@@ -1238,7 +1268,9 @@ function displayScanResults() {
       : state.currentScanMeta.mode === 'quick'
         ? t('recovery.quick')
         : state.currentScanMeta.mode;
-    const metaParts = [sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt].filter(Boolean);
+    const rawStatus = state.currentScanMeta.scanContext?.raw_fragments_status;
+    const rawNote = ['unavailable', 'limited', 'incomplete'].includes(rawStatus) ? t(`raw.${rawStatus}`) : '';
+    const metaParts = [sourceLabel, filesystem, modeLabel, state.currentScanMeta.drive, startedAt, rawNote].filter(Boolean);
     resultsMeta.textContent = metaParts.join(' • ');
     resultsMeta.classList.remove('hidden');
   }
@@ -1273,7 +1305,12 @@ function displayScanResults() {
   paginatedItems.forEach(result => {
     const row = document.createElement('tr');
     row.className = 'hover:bg-gray-800/50 transition';
-    const filename = result.filename || result.extension.toUpperCase() || 'RAW';
+    const fragmentLabel = result.fragment_kind === 'text' ? t('raw.text') : t('raw.binary');
+    const filename = result.fragment_kind ? fragmentLabel : (result.filename || result.extension.toUpperCase());
+    const category = result.category || getCategoryByExtension(result.extension);
+    const categoryLabel = result.fragment_kind ? t('raw.labelShort') : translateCategory(category);
+    const detectionLabel = /^(filesystem:|ntfs:|fat32:|exfat:)/.test(result.signature_matched || '')
+      ? t('catalog.metadata') : '';
     const confColor = result.confidence >= 0.8 ? 'text-success' : result.confidence >= 0.5 ? 'text-warning' : 'text-danger';
     const statusIcon = result.confidence >= 0.8 ? '<i class="fas fa-check-circle text-success"></i>'
       : result.confidence >= 0.5 ? '<i class="fas fa-exclamation-circle text-warning"></i>'
@@ -1285,10 +1322,10 @@ function displayScanResults() {
       <td class="px-4 py-3"><input type="checkbox" class="file-checkbox rounded bg-gray-700 border-gray-600" data-index="${result.originalIndex}" onchange="toggleSingleFile(this, ${result.originalIndex})" ${isChecked ? 'checked' : ''}></td>
       <td class="px-4 py-3">
         <div class="flex items-center">
-          <i class="fas ${getFileIcon(result.extension)} text-gray-400 mr-2 text-lg w-5 text-center"></i>
+          <i class="fas ${getFileIcon(result.extension, category)} text-gray-400 mr-2 text-lg w-5 text-center"></i>
           <div>
             <div class="font-medium result-filename">${escapeHtml(filename)}</div>
-            <div class="text-xs text-gray-500">${translateCategory(result.category || getCategoryByExtension(result.extension))}</div>
+            <div class="text-xs text-gray-500">${escapeHtml(categoryLabel)}${detectionLabel ? ` · ${detectionLabel}` : ''}</div>
           </div>
         </div>
       </td>
@@ -1381,13 +1418,13 @@ function formatBytes(bytes, decimals = 2) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 }
 
-function getFileIcon(ext) {
+function getFileIcon(ext, category) {
   return {'jpg':'fa-image','jpeg':'fa-image','png':'fa-image','gif':'fa-image',
           'mp4':'fa-video','avi':'fa-video','mkv':'fa-video',
           'pdf':'fa-file-pdf','doc':'fa-file-word','docx':'fa-file-word',
           'xls':'fa-file-excel','xlsx':'fa-file-excel',
           'mp3':'fa-music','wav':'fa-music',
-          'zip':'fa-file-zipper','rar':'fa-file-zipper'}[ext] || 'fa-file';
+          'zip':'fa-file-zipper','rar':'fa-file-zipper'}[ext] || FILE_CATEGORIES[category]?.[1] || 'fa-file';
 }
 
 function selectAllFiles() {
@@ -1397,7 +1434,7 @@ function selectAllFiles() {
 function getFilteredResultsWithIndex() {
   let filtered = state.scanResults.map(result => ({ ...result, originalIndex: result.index }));
   if (currentSelectionFilter !== 'all') {
-    filtered = filtered.filter(result => getCategoryByExtension(result.extension) === currentSelectionFilter);
+    filtered = filtered.filter(result => (result.category || getCategoryByExtension(result.extension)) === currentSelectionFilter);
   }
   filtered.sort((a, b) => {
     if (currentSelectionSort === 'confidence_desc') {
@@ -2059,6 +2096,7 @@ function setScanSource(source) {
   btnFolder.setAttribute('aria-pressed', String(isFolder));
   renderFolderScanLegend();
   toggleForensicImageOptions();
+  updateRawFragmentsOption();
 }
 
 async function browseFolderNative(inputId = 'scan-folder-path') {
@@ -2123,6 +2161,7 @@ function disableScanControls() {
   if (imageFirst) imageFirst.disabled = true;
   if (imageDir) imageDir.disabled = true;
   if (imageBrowseBtn) imageBrowseBtn.disabled = true;
+  updateRawFragmentsOption();
 }
 
 function enableScanControls() {

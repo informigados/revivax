@@ -17,7 +17,9 @@ from datetime import datetime
 from enum import Enum
 import threading
 
-from .scanner import DiskScanner, ScanResult, ScanMode, get_available_drives, get_scan_target_context
+from .scanner import (
+    DiskScanner, ScanResult, ScanMode, get_available_drives, get_scan_target_context,
+)
 from .carver import FileCarver, CarveResult
 from .runtime_paths import get_runtime_root
 
@@ -296,7 +298,8 @@ class RecoveryManager:
                        file_types: Optional[List[str]] = None,
                        job_id: Optional[str] = None,
                        *,
-                       prepared: bool = False) -> RecoveryJob:
+                       prepared: bool = False,
+                       include_raw_fragments: bool = False) -> RecoveryJob:
         """
         Executa apenas a varredura sem extrair arquivos
         
@@ -312,13 +315,15 @@ class RecoveryManager:
         
         try:
             self._update_status(RecoveryStatus.SCANNING, "Iniciando varredura...")
-            
+
+            options = {'include_raw_fragments': True} if include_raw_fragments else {}
             scan_results = self.scanner.scan_drive(
                 drive_path=drive_path,
                 mode=job.mode,
                 file_types=file_types,
                 progress_callback=self._progress_wrapper,
                 prepared=prepared,
+                **options,
             )
             scan_context = self.scanner.get_last_scan_context()
             job.mode = ScanMode.DEEP if scan_context.get('effective_mode') == ScanMode.DEEP.value else ScanMode.QUICK
@@ -406,45 +411,24 @@ class RecoveryManager:
         """Retorna lista de drives disponíveis"""
         return get_available_drives()
     
-    def get_supported_file_types(self) -> List[Dict]:
+    @staticmethod
+    def get_supported_file_types() -> List[Dict]:
         """Retorna lista de tipos de arquivo suportados"""
         from .scanner import FILE_SIGNATURES
-        
-        types = {}
-        for sig in FILE_SIGNATURES:
-            if sig.extension not in types:
-                types[sig.extension] = {
-                    'extension': sig.extension,
-                    'name': sig.name,
-                    'mime_type': sig.mime_type,
-                    'category': self._get_category(sig.extension)
-                }
-        
-        return list(types.values())
-    
-    def _get_category(self, extension: str) -> str:
-        """Retorna categoria do tipo de arquivo"""
-        categories = {
-            'jpg': 'image', 'jpeg': 'image', 'png': 'image', 'gif': 'image',
-            'bmp': 'image', 'tiff': 'image', 'webp': 'image', 'avif': 'image',
-            'svg': 'image', 'ico': 'image', 'psd': 'image', 'eps': 'image',
-            'mp4': 'video', 'avi': 'video', 'mkv': 'video', 'mov': 'video',
-            'wmv': 'video', 'flv': 'video',
-            'mp3': 'audio', 'wav': 'audio', 'flac': 'audio', 'ogg': 'audio',
-            'aac': 'audio', 'm4a': 'audio',
-            'pdf': 'document', 'doc': 'document', 'docx': 'document',
-            'xls': 'document', 'xlsx': 'document', 'ppt': 'document',
-            'pptx': 'document', 'odt': 'document', 'rtf': 'document',
-            'txt': 'document',
-            'zip': 'archive', 'rar': 'archive', '7z': 'archive',
-            'gz': 'archive', 'bz2': 'archive', 'tar': 'archive',
-            'exe': 'executable', 'dll': 'executable', 'elf': 'executable',
-            'sqlite': 'database', 'mdb': 'database',
-            'iso': 'disk', 'ps': 'document',
-            'ttf': 'font', 'otf': 'font'
-        }
-        return categories.get(extension.lower(), 'other')
-    
+
+        return [
+            {
+                'extension': item.extension,
+                'name': item.name,
+                'mime_type': item.mime_type,
+                'category': item.category,
+                'detection': 'signature' if item.signatures or item.container or item.alias_for else 'metadata',
+                'basenames': item.basenames,
+                'text': item.text,
+            }
+            for item in FILE_SIGNATURES
+        ]
+
     def _save_job_report(self, job: RecoveryJob):
         """Salva relatório do job em JSON"""
         report_file = self.logs_dir / f"job_{job.id}.json"

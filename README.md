@@ -26,14 +26,15 @@ The current implementation is designed for **local execution only**. The web int
 
 The interface opens in **Portuguese (Brazil)** by default, with translations in **English**, **Portuguese (Portugal)**, and **Spanish**. It follows your system’s light or dark theme initially. Use the theme button to save a different preference.
 
-![RevivaX 1.3.0 overview in English with sample drive data](docs/assets/revivax-en.png)
+![RevivaX 1.4.0 recovery workspace and format catalog in English](docs/assets/revivax-en.png)
 
 ## ✨ Features
 
 - 🔎 **Quick Scan and Deep Scan** for signature-based discovery and structural format validation.
+- 🧩 **Declarative signature catalog** in `core/signatures/builtin.json` with offsets, optional footers, size bounds, and format-specific validation.
 - 💽 **Raw device access on Windows** for low-level disk inspection when running with administrator privileges.
 - 📁 **Folder and disk image input** for scanning accessible files or an existing raw image.
-- 🗂️ **Filesystem metadata** from NTFS for supported Windows folders and from FAT32 and exFAT for supported volumes and volume images.
+- 🗂️ **Filesystem metadata** from NTFS for supported Windows folders, and from NTFS, FAT32, and exFAT for supported volumes and volume images.
 - 🧾 **Raw imaging** with resumable checkpoints and a manifest containing the SHA-256 digest and unreadable-block details.
 - 🧠 **SMART health monitoring** with `smartctl` integration and PowerShell fallback.
 - ♻️ **Selective recovery** of discovered files to a separate output directory.
@@ -118,11 +119,28 @@ Optional:
 
 ## ▶️ Quick Start
 
-Download `RevivaX-Setup.exe` from the [RevivaX 1.3.0 release](https://github.com/informigados/revivax/releases/tag/v1.3.0), or run `build-installer.bat` to build the installer locally. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. RevivaX opens maximized from the desktop or Start menu. Use the title bar to minimize, restore, maximize, or close the window.
+Download `RevivaX-Setup.exe` from the [RevivaX 1.4.0 release](https://github.com/informigados/revivax/releases/tag/v1.4.0), or run `build-installer.bat` to build the installer locally. Close RevivaX before running the installer to upgrade. The installer offers a desktop shortcut selected by default. RevivaX opens maximized from the desktop or Start menu. Use the title bar to minimize, restore, maximize, or close the window.
 
 Open **Recovery**, select a drive or enter the full path to a folder or raw disk image, and start a scan. Select the results you want and choose a **Recovery destination** before extracting them.
 
-Use a different physical drive for disk images and recovered files when working from a physical source. Recovery depends on how much data remains readable. Overwrites, SSD TRIM, encryption, and fragmentation can reduce the chance of success. Filesystem metadata parsing for FAT32 and exFAT requires the image to start at the volume boot sector.
+Use a different physical drive for disk images and recovered files when working from a physical source. Recovery depends on how much data remains readable. Overwrites, SSD TRIM, encryption, and fragmentation can reduce the chance of success. Filesystem metadata parsing for NTFS, FAT32, and exFAT requires the image to start at the volume boot sector.
+
+### Recovery coverage
+
+In **Recovery → Browse the format catalog**, search by extension or format name. The catalog is grouped by use and shows the detection method for each entry.
+
+| Detection method | How recovery works | Examples |
+| --- | --- | --- |
+| By signature | Identifies a binary signature or a known container subtype in the data. The quality of carving depends on the structural checks available for that format. | PDF, PNG, JPEG, WAV, ZIP, DOCX, TAR, ISO, CAB, OLE2 |
+| By metadata | Uses a known name from an accessible folder or a readable filesystem record. Deep metadata recovery supports NTFS, FAT32, and exFAT. | Python, TypeScript, shell scripts, CSV, JSON, SVG, DWG, DMG, EXE, DLL, MSI |
+
+Conventional development names such as `Dockerfile`, `Makefile`, `.gitignore`, and `.env` are preserved in unique recovery subfolders. A macOS `.app` bundle is a directory. Files within the bundle can be recovered individually when readable.
+
+- Deep scans can rebuild resident files and fragmented files from readable NTFS records. With **All types** selected, supported filesystem metadata can also yield files without a binary signature, including text and JSON.
+- Raw carving validates container boundaries for WAV, AVI, WebP, USTAR, and ISO 9660. MP4 and MOV detection uses the start of the `ftyp` box.
+- ZIP carving checks the central directory, the end record, and the archive comment, then detects common ZIP-based formats by their entries. It supports ordinary single-volume ZIP archives up to 128 MiB in raw scans. ZIP64 and split ZIP archives fall outside that validation.
+- OLE2 carving uses root storage streams to identify DOC, XLS, PPT, and Outlook MSG. Other or ambiguous compound files are labelled `.ole`. The raw OLE2 scan window is up to 128 MiB.
+- In **Deep Scan**, choose **All types** and enable **Look for fragments in free space** on an NTFS or FAT32 volume image. RevivaX reads clusters marked free and skips clusters covered by existing metadata results. The inspection stops at 256 MiB of free data read, the first 8 GiB of the data area, or 4,096 fragments, whichever comes first. Fragments are exported byte-for-byte as `.bin`. A text-like label describes the sampled bytes and does not establish a file boundary.
 
 ### Recommended: Windows launcher
 
@@ -243,6 +261,15 @@ revivax/
 Please read [SECURITY.md](SECURITY.md) before reporting vulnerabilities.
 
 ## 📝 Changelog
+
+### 1.4.0
+
+- Moved built-in signatures to JSON and corrected carving offsets for formats with displaced signatures.
+- Added structure-based size detection for AVI, WebP, USTAR, and ISO 9660, and corrected WAV and MOV boundaries.
+- Classified DOCX, XLSX, PPTX, OpenDocument, EPUB, APK, and JAR using ZIP directory entries.
+- Enabled NTFS metadata recovery from volume images, included uncatalogued formats when filesystem metadata is usable, and rejected incomplete NTFS data runs.
+- Added OLE2 subtype detection and opt-in inspection of unclaimed free space in NTFS and FAT32 volume images.
+- Organized the catalog into 11 categories, including development, design, disk images, and system files. Added name-based recovery for common formats and CAB signature detection.
 
 ### 1.3.0
 

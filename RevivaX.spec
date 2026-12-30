@@ -29,7 +29,11 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('web/templates', 'templates'), ('web/static', 'static')],
+    datas=[
+        ('web/templates', 'templates'),
+        ('web/static', 'static'),
+        ('core/signatures/builtin.json', 'core/signatures'),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

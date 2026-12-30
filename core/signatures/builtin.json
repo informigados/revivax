@@ -1,0 +1,1792 @@
+[
+  {
+    "name": "CSV table",
+    "extension": "csv",
+    "category": "document",
+    "mime_type": "text/csv",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Microsoft Word",
+    "extension": "doc",
+    "mime_type": "application/msword",
+    "signatures": [],
+    "max_size": 52428800,
+    "min_size": 8192,
+    "container": "ole",
+    "category": "document"
+  },
+  {
+    "name": "Microsoft Word (OpenXML)",
+    "extension": "docx",
+    "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "signatures": [],
+    "max_size": 52428800,
+    "min_size": 8192,
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "EPUB Book",
+    "extension": "epub",
+    "mime_type": "application/epub+zip",
+    "signatures": [],
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "Log file",
+    "extension": "log",
+    "category": "document",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Outlook Message",
+    "extension": "msg",
+    "mime_type": "application/vnd.ms-outlook",
+    "signatures": [],
+    "container": "ole",
+    "category": "document"
+  },
+  {
+    "name": "OpenDocument Presentation",
+    "extension": "odp",
+    "mime_type": "application/vnd.oasis.opendocument.presentation",
+    "signatures": [],
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "OpenDocument Spreadsheet",
+    "extension": "ods",
+    "mime_type": "application/vnd.oasis.opendocument.spreadsheet",
+    "signatures": [],
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "OpenDocument Text",
+    "extension": "odt",
+    "mime_type": "application/vnd.oasis.opendocument.text",
+    "signatures": [],
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "PDF Document",
+    "extension": "pdf",
+    "mime_type": "application/pdf",
+    "signatures": [
+      "255044462d312e"
+    ],
+    "footers": [
+      "2525454f46"
+    ],
+    "max_size": 104857600,
+    "min_size": 4096,
+    "category": "document"
+  },
+  {
+    "name": "Microsoft PowerPoint (OLE)",
+    "extension": "ppt",
+    "mime_type": "application/vnd.ms-powerpoint",
+    "signatures": [],
+    "container": "ole",
+    "category": "document"
+  },
+  {
+    "name": "Microsoft PowerPoint (OpenXML)",
+    "extension": "pptx",
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "signatures": [],
+    "max_size": 104857600,
+    "min_size": 16384,
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "Rich Text Format",
+    "extension": "rtf",
+    "mime_type": "application/rtf",
+    "signatures": [
+      "7b5c72746631"
+    ],
+    "max_size": 20971520,
+    "min_size": 1024,
+    "category": "document"
+  },
+  {
+    "name": "TSV table",
+    "extension": "tsv",
+    "category": "document",
+    "mime_type": "text/tab-separated-values",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Plain text",
+    "extension": "txt",
+    "category": "document",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Microsoft Excel (OLE)",
+    "extension": "xls",
+    "mime_type": "application/vnd.ms-excel",
+    "signatures": [],
+    "container": "ole",
+    "category": "document"
+  },
+  {
+    "name": "Microsoft Excel (OpenXML)",
+    "extension": "xlsx",
+    "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "signatures": [],
+    "max_size": 52428800,
+    "min_size": 8192,
+    "container": "zip",
+    "category": "document"
+  },
+  {
+    "name": "ASP.NET page",
+    "extension": "aspx",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Bash script",
+    "extension": "bash",
+    "category": "development",
+    "mime_type": "text/x-shellscript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Windows batch file",
+    "extension": "bat",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C source",
+    "extension": "c",
+    "category": "development",
+    "mime_type": "text/x-c",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C++ source",
+    "extension": "cc",
+    "category": "development",
+    "mime_type": "text/x-c++",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Configuration file",
+    "extension": "cfg",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "CommonJS module",
+    "extension": "cjs",
+    "category": "development",
+    "mime_type": "text/javascript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Clojure source",
+    "extension": "clj",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "CMake file",
+    "extension": "cmake",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Windows command script",
+    "extension": "cmd",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Configuration file",
+    "extension": "conf",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C++ source",
+    "extension": "cpp",
+    "category": "development",
+    "mime_type": "text/x-c++",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C# source",
+    "extension": "cs",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Razor view",
+    "extension": "cshtml",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C# project",
+    "extension": "csproj",
+    "category": "development",
+    "mime_type": "application/xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Stylesheet",
+    "extension": "css",
+    "category": "development",
+    "mime_type": "text/css",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C++ source",
+    "extension": "cxx",
+    "category": "development",
+    "mime_type": "text/x-c++",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Dart source",
+    "extension": "dart",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Dockerfile",
+    "extension": "dockerfile",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true,
+    "basenames": [
+      "dockerfile",
+      "containerfile"
+    ]
+  },
+  {
+    "name": "Docker ignore file",
+    "extension": "dockerignore",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "EditorConfig file",
+    "extension": "editorconfig",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Environment file",
+    "extension": "env",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Erlang source",
+    "extension": "erl",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Elixir source",
+    "extension": "ex",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Elixir script",
+    "extension": "exs",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Fish script",
+    "extension": "fish",
+    "category": "development",
+    "mime_type": "text/x-shellscript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "F# source",
+    "extension": "fs",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "F# project",
+    "extension": "fsproj",
+    "category": "development",
+    "mime_type": "application/xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Gemfile",
+    "extension": "gemfile",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true,
+    "basenames": [
+      "gemfile"
+    ]
+  },
+  {
+    "name": "Git attributes file",
+    "extension": "gitattributes",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Git ignore file",
+    "extension": "gitignore",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Go source",
+    "extension": "go",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "GraphQL document",
+    "extension": "gql",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Gradle build file",
+    "extension": "gradle",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "GraphQL document",
+    "extension": "graphql",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Groovy source",
+    "extension": "groovy",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C header",
+    "extension": "h",
+    "category": "development",
+    "mime_type": "text/x-c",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C++ header",
+    "extension": "hpp",
+    "category": "development",
+    "mime_type": "text/x-c++",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Haskell source",
+    "extension": "hs",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "HTML page",
+    "extension": "htm",
+    "category": "development",
+    "mime_type": "text/html",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "HTML page",
+    "extension": "html",
+    "category": "development",
+    "mime_type": "text/html",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "C++ header",
+    "extension": "hxx",
+    "category": "development",
+    "mime_type": "text/x-c++",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "INI configuration",
+    "extension": "ini",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Jupyter notebook",
+    "extension": "ipynb",
+    "category": "development",
+    "mime_type": "application/json",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Java source",
+    "extension": "java",
+    "category": "development",
+    "mime_type": "text/x-java-source",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "JavaScript source",
+    "extension": "js",
+    "category": "development",
+    "mime_type": "text/javascript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "JSON data",
+    "extension": "json",
+    "category": "development",
+    "mime_type": "application/json",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "JSON with comments",
+    "extension": "jsonc",
+    "category": "development",
+    "mime_type": "application/json",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "JSON Lines data",
+    "extension": "jsonl",
+    "category": "development",
+    "mime_type": "application/jsonl",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "JSX source",
+    "extension": "jsx",
+    "category": "development",
+    "mime_type": "text/javascript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Kotlin source",
+    "extension": "kt",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Kotlin script",
+    "extension": "kts",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Less stylesheet",
+    "extension": "less",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Lua source",
+    "extension": "lua",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Objective-C or MATLAB source",
+    "extension": "m",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Makefile",
+    "extension": "makefile",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true,
+    "basenames": [
+      "makefile",
+      "gnumakefile"
+    ]
+  },
+  {
+    "name": "Markdown document",
+    "extension": "md",
+    "category": "development",
+    "mime_type": "text/markdown",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "JavaScript module",
+    "extension": "mjs",
+    "category": "development",
+    "mime_type": "text/javascript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Objective-C++ source",
+    "extension": "mm",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "PHP source",
+    "extension": "php",
+    "category": "development",
+    "mime_type": "text/x-php",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Perl source",
+    "extension": "pl",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Properties file",
+    "extension": "properties",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Protocol Buffers schema",
+    "extension": "proto",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "PowerShell script",
+    "extension": "ps1",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "PowerShell module",
+    "extension": "psm1",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Python source",
+    "extension": "py",
+    "category": "development",
+    "mime_type": "text/x-python",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Python Windows script",
+    "extension": "pyw",
+    "category": "development",
+    "mime_type": "text/x-python",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "R source",
+    "extension": "r",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Rakefile",
+    "extension": "rakefile",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true,
+    "basenames": [
+      "rakefile"
+    ]
+  },
+  {
+    "name": "Razor component",
+    "extension": "razor",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Ruby source",
+    "extension": "rb",
+    "category": "development",
+    "mime_type": "text/x-ruby",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Rust source",
+    "extension": "rs",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "reStructuredText document",
+    "extension": "rst",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Sass stylesheet",
+    "extension": "sass",
+    "category": "development",
+    "mime_type": "text/x-sass",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Scala source",
+    "extension": "scala",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Sass stylesheet",
+    "extension": "scss",
+    "category": "development",
+    "mime_type": "text/x-scss",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Shell script",
+    "extension": "sh",
+    "category": "development",
+    "mime_type": "text/x-shellscript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Visual Studio solution",
+    "extension": "sln",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "SQL script",
+    "extension": "sql",
+    "category": "development",
+    "mime_type": "application/sql",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Svelte component",
+    "extension": "svelte",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Swift source",
+    "extension": "swift",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "TOML configuration",
+    "extension": "toml",
+    "category": "development",
+    "mime_type": "application/toml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "TypeScript source",
+    "extension": "ts",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "TSX source",
+    "extension": "tsx",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Visual Basic source",
+    "extension": "vb",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Visual C++ project",
+    "extension": "vcxproj",
+    "category": "development",
+    "mime_type": "application/xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Vue component",
+    "extension": "vue",
+    "category": "development",
+    "mime_type": "text/plain",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "XHTML page",
+    "extension": "xhtml",
+    "category": "development",
+    "mime_type": "application/xhtml+xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "XML document",
+    "extension": "xml",
+    "category": "development",
+    "mime_type": "application/xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "XML schema",
+    "extension": "xsd",
+    "category": "development",
+    "mime_type": "application/xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "XSL stylesheet",
+    "extension": "xsl",
+    "category": "development",
+    "mime_type": "application/xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "XSL transformation",
+    "extension": "xslt",
+    "category": "development",
+    "mime_type": "application/xslt+xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "YAML data",
+    "extension": "yaml",
+    "category": "development",
+    "mime_type": "application/yaml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "YAML data",
+    "extension": "yml",
+    "category": "development",
+    "mime_type": "application/yaml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Zsh script",
+    "extension": "zsh",
+    "category": "development",
+    "mime_type": "text/x-shellscript",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "Microsoft Access database",
+    "extension": "accdb",
+    "category": "database",
+    "mime_type": "application/msaccess",
+    "signatures": []
+  },
+  {
+    "name": "Database file",
+    "extension": "db",
+    "category": "database",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "DuckDB database",
+    "extension": "duckdb",
+    "category": "database",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Microsoft Access database",
+    "extension": "mdb",
+    "category": "database",
+    "mime_type": "application/x-msaccess",
+    "signatures": []
+  },
+  {
+    "name": "Apache Parquet data",
+    "extension": "parquet",
+    "category": "database",
+    "mime_type": "application/vnd.apache.parquet",
+    "signatures": []
+  },
+  {
+    "name": "SQLite Database",
+    "extension": "sqlite",
+    "mime_type": "application/vnd.sqlite3",
+    "signatures": [
+      "53514c69746520666f726d6174203300"
+    ],
+    "max_size": 53687091200,
+    "min_size": 512,
+    "category": "database"
+  },
+  {
+    "name": "SQLite Database",
+    "extension": "sqlite3",
+    "category": "database",
+    "mime_type": "application/vnd.sqlite3",
+    "signatures": [],
+    "alias_for": "sqlite"
+  },
+  {
+    "name": "Sony RAW image",
+    "extension": "arw",
+    "category": "image",
+    "mime_type": "image/x-sony-arw",
+    "signatures": [],
+    "metadata_family": "tiff"
+  },
+  {
+    "name": "AVIF Image",
+    "extension": "avif",
+    "mime_type": "image/avif",
+    "signatures": [
+      "000000206674797061766966"
+    ],
+    "max_size": 20971520,
+    "min_size": 1024,
+    "category": "image"
+  },
+  {
+    "name": "BMP Image",
+    "extension": "bmp",
+    "mime_type": "image/bmp",
+    "signatures": [
+      "424d"
+    ],
+    "max_size": 20971520,
+    "min_size": 54,
+    "category": "image"
+  },
+  {
+    "name": "Canon RAW image",
+    "extension": "cr2",
+    "category": "image",
+    "mime_type": "image/x-canon-cr2",
+    "signatures": [],
+    "metadata_family": "tiff"
+  },
+  {
+    "name": "Canon RAW image",
+    "extension": "cr3",
+    "category": "image",
+    "mime_type": "image/x-canon-cr3",
+    "signatures": [],
+    "metadata_family": "mp4"
+  },
+  {
+    "name": "Digital Negative",
+    "extension": "dng",
+    "category": "image",
+    "mime_type": "image/x-adobe-dng",
+    "signatures": [],
+    "metadata_family": "tiff"
+  },
+  {
+    "name": "GIF Image",
+    "extension": "gif",
+    "mime_type": "image/gif",
+    "signatures": [
+      "474946383761",
+      "474946383961"
+    ],
+    "footers": [
+      "003b"
+    ],
+    "max_size": 10485760,
+    "min_size": 512,
+    "category": "image"
+  },
+  {
+    "name": "HEIC image",
+    "extension": "heic",
+    "category": "image",
+    "mime_type": "image/heic",
+    "signatures": [],
+    "metadata_family": "mp4"
+  },
+  {
+    "name": "HEIF image",
+    "extension": "heif",
+    "category": "image",
+    "mime_type": "image/heif",
+    "signatures": [],
+    "metadata_family": "mp4"
+  },
+  {
+    "name": "ICO Icon",
+    "extension": "ico",
+    "mime_type": "image/x-icon",
+    "signatures": [
+      "00000100"
+    ],
+    "max_size": 5242880,
+    "min_size": 40,
+    "category": "image"
+  },
+  {
+    "name": "JPEG Image",
+    "extension": "jpeg",
+    "category": "image",
+    "mime_type": "image/jpeg",
+    "signatures": [],
+    "alias_for": "jpg"
+  },
+  {
+    "name": "JPEG Image",
+    "extension": "jpg",
+    "mime_type": "image/jpeg",
+    "signatures": [
+      "ffd8ffe0",
+      "ffd8ffe1",
+      "ffd8ffe8",
+      "ffd8ffdb"
+    ],
+    "footers": [
+      "ffd9"
+    ],
+    "max_size": 52428800,
+    "min_size": 4096,
+    "category": "image"
+  },
+  {
+    "name": "Nikon RAW image",
+    "extension": "nef",
+    "category": "image",
+    "mime_type": "image/x-nikon-nef",
+    "signatures": [],
+    "metadata_family": "tiff"
+  },
+  {
+    "name": "PNG Image",
+    "extension": "png",
+    "mime_type": "image/png",
+    "signatures": [
+      "89504e470d0a1a0a"
+    ],
+    "footers": [
+      "49454e44ae426082"
+    ],
+    "max_size": 31457280,
+    "min_size": 1024,
+    "category": "image"
+  },
+  {
+    "name": "Fujifilm RAW image",
+    "extension": "raf",
+    "category": "image",
+    "mime_type": "image/x-fuji-raf",
+    "signatures": []
+  },
+  {
+    "name": "TIFF Image",
+    "extension": "tif",
+    "category": "image",
+    "mime_type": "image/tiff",
+    "signatures": [],
+    "alias_for": "tiff"
+  },
+  {
+    "name": "TIFF Image",
+    "extension": "tiff",
+    "mime_type": "image/tiff",
+    "signatures": [
+      "49492a00",
+      "4d4d002a"
+    ],
+    "max_size": 52428800,
+    "min_size": 1024,
+    "category": "image"
+  },
+  {
+    "name": "WebP Image",
+    "extension": "webp",
+    "mime_type": "image/webp",
+    "signatures": [
+      "57454250"
+    ],
+    "max_size": 20971520,
+    "min_size": 1024,
+    "offset": 8,
+    "require_header": true,
+    "category": "image"
+  },
+  {
+    "name": "Affinity Designer project",
+    "extension": "afdesign",
+    "category": "design",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Illustrator project",
+    "extension": "ai",
+    "category": "design",
+    "mime_type": "application/postscript",
+    "signatures": [],
+    "metadata_family": "pdf"
+  },
+  {
+    "name": "Blender project",
+    "extension": "blend",
+    "category": "design",
+    "mime_type": "application/x-blender",
+    "signatures": []
+  },
+  {
+    "name": "CorelDRAW project",
+    "extension": "cdr",
+    "category": "design",
+    "mime_type": "application/vnd.corel-draw",
+    "signatures": []
+  },
+  {
+    "name": "AutoCAD drawing",
+    "extension": "dwg",
+    "category": "design",
+    "mime_type": "image/vnd.dwg",
+    "signatures": []
+  },
+  {
+    "name": "Drawing Exchange Format",
+    "extension": "dxf",
+    "category": "design",
+    "mime_type": "image/vnd.dxf",
+    "signatures": []
+  },
+  {
+    "name": "Encapsulated PostScript",
+    "extension": "eps",
+    "category": "design",
+    "mime_type": "application/postscript",
+    "signatures": []
+  },
+  {
+    "name": "Figma project",
+    "extension": "fig",
+    "category": "design",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "InDesign project",
+    "extension": "indd",
+    "category": "design",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Photoshop project",
+    "extension": "psd",
+    "category": "design",
+    "mime_type": "image/vnd.adobe.photoshop",
+    "signatures": []
+  },
+  {
+    "name": "Sketch project",
+    "extension": "sketch",
+    "category": "design",
+    "mime_type": "application/zip",
+    "signatures": [],
+    "metadata_family": "zip"
+  },
+  {
+    "name": "SVG illustration",
+    "extension": "svg",
+    "category": "design",
+    "mime_type": "image/svg+xml",
+    "signatures": [],
+    "text": true
+  },
+  {
+    "name": "GIMP project",
+    "extension": "xcf",
+    "category": "design",
+    "mime_type": "image/x-xcf",
+    "signatures": []
+  },
+  {
+    "name": "AAC Audio",
+    "extension": "aac",
+    "mime_type": "audio/aac",
+    "signatures": [
+      "fff1",
+      "fff9"
+    ],
+    "max_size": 209715200,
+    "min_size": 65536,
+    "category": "audio"
+  },
+  {
+    "name": "AIFF audio",
+    "extension": "aif",
+    "category": "audio",
+    "mime_type": "audio/aiff",
+    "signatures": []
+  },
+  {
+    "name": "AIFF audio",
+    "extension": "aiff",
+    "category": "audio",
+    "mime_type": "audio/aiff",
+    "signatures": []
+  },
+  {
+    "name": "FLAC Audio",
+    "extension": "flac",
+    "mime_type": "audio/flac",
+    "signatures": [
+      "664c6143"
+    ],
+    "max_size": 524288000,
+    "min_size": 65536,
+    "category": "audio"
+  },
+  {
+    "name": "MPEG-4 Audio",
+    "extension": "m4a",
+    "category": "audio",
+    "mime_type": "audio/mp4",
+    "signatures": [],
+    "metadata_family": "mp4"
+  },
+  {
+    "name": "MIDI sequence",
+    "extension": "mid",
+    "category": "audio",
+    "mime_type": "audio/midi",
+    "signatures": []
+  },
+  {
+    "name": "MP3 Audio",
+    "extension": "mp3",
+    "mime_type": "audio/mpeg",
+    "signatures": [
+      "494433"
+    ],
+    "max_size": 524288000,
+    "min_size": 65536,
+    "category": "audio"
+  },
+  {
+    "name": "OGG Audio",
+    "extension": "ogg",
+    "mime_type": "audio/ogg",
+    "signatures": [
+      "4f676753"
+    ],
+    "max_size": 524288000,
+    "min_size": 65536,
+    "category": "audio"
+  },
+  {
+    "name": "Opus audio",
+    "extension": "opus",
+    "category": "audio",
+    "mime_type": "audio/ogg",
+    "signatures": [],
+    "metadata_family": "ogg"
+  },
+  {
+    "name": "WAV Audio",
+    "extension": "wav",
+    "mime_type": "audio/wav",
+    "signatures": [
+      "57415645"
+    ],
+    "max_size": 524288000,
+    "min_size": 44,
+    "offset": 8,
+    "require_header": true,
+    "category": "audio"
+  },
+  {
+    "name": "Windows Media Audio",
+    "extension": "wma",
+    "category": "audio",
+    "mime_type": "audio/x-ms-wma",
+    "signatures": [],
+    "metadata_family": "wmv"
+  },
+  {
+    "name": "3GPP video",
+    "extension": "3gp",
+    "category": "video",
+    "mime_type": "video/3gpp",
+    "signatures": [],
+    "metadata_family": "mp4"
+  },
+  {
+    "name": "AVI Video",
+    "extension": "avi",
+    "mime_type": "video/x-msvideo",
+    "signatures": [
+      "41564920"
+    ],
+    "max_size": 2147483648,
+    "min_size": 1048576,
+    "offset": 8,
+    "require_header": true,
+    "category": "video"
+  },
+  {
+    "name": "FLV Video",
+    "extension": "flv",
+    "mime_type": "video/x-flv",
+    "signatures": [
+      "464c5601"
+    ],
+    "max_size": 1073741824,
+    "min_size": 524288,
+    "category": "video"
+  },
+  {
+    "name": "MPEG-4 video",
+    "extension": "m4v",
+    "category": "video",
+    "mime_type": "video/mp4",
+    "signatures": [],
+    "metadata_family": "mp4"
+  },
+  {
+    "name": "MKV Video",
+    "extension": "mkv",
+    "mime_type": "video/x-matroska",
+    "signatures": [
+      "1a45dfa3"
+    ],
+    "max_size": 4294967296,
+    "min_size": 1048576,
+    "category": "video"
+  },
+  {
+    "name": "MOV Video",
+    "extension": "mov",
+    "mime_type": "video/quicktime",
+    "signatures": [
+      "6674797071742020"
+    ],
+    "max_size": 2147483648,
+    "min_size": 1048576,
+    "offset": 4,
+    "require_header": true,
+    "category": "video"
+  },
+  {
+    "name": "MP4 Video",
+    "extension": "mp4",
+    "mime_type": "video/mp4",
+    "signatures": [
+      "66747970"
+    ],
+    "max_size": 2147483648,
+    "min_size": 1048576,
+    "offset": 4,
+    "require_header": true,
+    "category": "video"
+  },
+  {
+    "name": "MPEG video",
+    "extension": "mpeg",
+    "category": "video",
+    "mime_type": "video/mpeg",
+    "signatures": []
+  },
+  {
+    "name": "MPEG video",
+    "extension": "mpg",
+    "category": "video",
+    "mime_type": "video/mpeg",
+    "signatures": []
+  },
+  {
+    "name": "WebM video",
+    "extension": "webm",
+    "category": "video",
+    "mime_type": "video/webm",
+    "signatures": [],
+    "metadata_family": "mkv"
+  },
+  {
+    "name": "WMV Video",
+    "extension": "wmv",
+    "mime_type": "video/x-ms-wmv",
+    "signatures": [
+      "3026b2758e66cf11"
+    ],
+    "max_size": 2147483648,
+    "min_size": 524288,
+    "category": "video"
+  },
+  {
+    "name": "7-Zip Archive",
+    "extension": "7z",
+    "mime_type": "application/x-7z-compressed",
+    "signatures": [
+      "377abcaf271c"
+    ],
+    "max_size": 2147483648,
+    "min_size": 1024,
+    "category": "archive"
+  },
+  {
+    "name": "Backup file",
+    "extension": "bak",
+    "category": "archive",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Bzip2 archive",
+    "extension": "bz2",
+    "category": "archive",
+    "mime_type": "application/x-bzip2",
+    "signatures": []
+  },
+  {
+    "name": "Windows cabinet",
+    "extension": "cab",
+    "category": "archive",
+    "mime_type": "application/vnd.ms-cab-compressed",
+    "signatures": [
+      "4d534346"
+    ],
+    "min_size": 36,
+    "max_size": 2147483648,
+    "require_header": true
+  },
+  {
+    "name": "GZIP Archive",
+    "extension": "gz",
+    "mime_type": "application/gzip",
+    "signatures": [
+      "1f8b08"
+    ],
+    "max_size": 2147483648,
+    "min_size": 512,
+    "category": "archive"
+  },
+  {
+    "name": "OLE Compound File",
+    "extension": "ole",
+    "mime_type": "application/x-ole-storage",
+    "signatures": [
+      "d0cf11e0a1b11ae1"
+    ],
+    "min_size": 1536,
+    "max_size": 134217728,
+    "require_header": true,
+    "category": "archive"
+  },
+  {
+    "name": "RAR Archive",
+    "extension": "rar",
+    "mime_type": "application/x-rar",
+    "signatures": [
+      "526172211a0700",
+      "526172211a070100"
+    ],
+    "max_size": 2147483648,
+    "min_size": 1024,
+    "category": "archive"
+  },
+  {
+    "name": "TAR Archive",
+    "extension": "tar",
+    "mime_type": "application/x-tar",
+    "signatures": [
+      "757374617200",
+      "757374617220"
+    ],
+    "offset": 257,
+    "require_header": true,
+    "min_size": 512,
+    "max_size": 2147483648,
+    "category": "archive"
+  },
+  {
+    "name": "Compressed TAR archive",
+    "extension": "tgz",
+    "category": "archive",
+    "mime_type": "application/gzip",
+    "signatures": [],
+    "metadata_family": "gz"
+  },
+  {
+    "name": "XZ archive",
+    "extension": "xz",
+    "category": "archive",
+    "mime_type": "application/x-xz",
+    "signatures": []
+  },
+  {
+    "name": "ZIP Archive",
+    "extension": "zip",
+    "mime_type": "application/zip",
+    "signatures": [
+      "504b0304"
+    ],
+    "max_size": 2147483648,
+    "min_size": 1024,
+    "category": "archive"
+  },
+  {
+    "name": "Zstandard archive",
+    "extension": "zst",
+    "category": "archive",
+    "mime_type": "application/zstd",
+    "signatures": []
+  },
+  {
+    "name": "Raw disk image",
+    "extension": "dd",
+    "category": "disk",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Apple disk image",
+    "extension": "dmg",
+    "category": "disk",
+    "mime_type": "application/x-apple-diskimage",
+    "signatures": []
+  },
+  {
+    "name": "Raw disk image",
+    "extension": "img",
+    "category": "disk",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "ISO 9660 Image",
+    "extension": "iso",
+    "mime_type": "application/x-iso9660-image",
+    "signatures": [
+      "4344303031"
+    ],
+    "offset": 32769,
+    "require_header": true,
+    "min_size": 36864,
+    "max_size": 17179869184,
+    "category": "disk"
+  },
+  {
+    "name": "Raw disk image",
+    "extension": "raw",
+    "category": "disk",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Virtual hard disk",
+    "extension": "vhd",
+    "category": "disk",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Hyper-V virtual hard disk",
+    "extension": "vhdx",
+    "category": "disk",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "VMware virtual disk",
+    "extension": "vmdk",
+    "category": "disk",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Android Package",
+    "extension": "apk",
+    "mime_type": "application/vnd.android.package-archive",
+    "signatures": [],
+    "container": "zip",
+    "category": "system"
+  },
+  {
+    "name": "Application file",
+    "extension": "app",
+    "category": "system",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Windows application package",
+    "extension": "appx",
+    "category": "system",
+    "mime_type": "application/appx",
+    "signatures": [],
+    "metadata_family": "zip"
+  },
+  {
+    "name": "Java bytecode",
+    "extension": "class",
+    "category": "system",
+    "mime_type": "application/java-vm",
+    "signatures": []
+  },
+  {
+    "name": "Debian package",
+    "extension": "deb",
+    "category": "system",
+    "mime_type": "application/vnd.debian.binary-package",
+    "signatures": []
+  },
+  {
+    "name": "Windows library",
+    "extension": "dll",
+    "category": "system",
+    "mime_type": "application/vnd.microsoft.portable-executable",
+    "signatures": []
+  },
+  {
+    "name": "macOS library",
+    "extension": "dylib",
+    "category": "system",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "ELF binary",
+    "extension": "elf",
+    "category": "system",
+    "mime_type": "application/x-elf",
+    "signatures": []
+  },
+  {
+    "name": "Windows executable",
+    "extension": "exe",
+    "category": "system",
+    "mime_type": "application/vnd.microsoft.portable-executable",
+    "signatures": []
+  },
+  {
+    "name": "Java Archive",
+    "extension": "jar",
+    "mime_type": "application/java-archive",
+    "signatures": [],
+    "container": "zip",
+    "category": "system"
+  },
+  {
+    "name": "Windows Installer package",
+    "extension": "msi",
+    "category": "system",
+    "mime_type": "application/x-msi",
+    "signatures": [],
+    "metadata_family": "ole"
+  },
+  {
+    "name": "Windows application package",
+    "extension": "msix",
+    "category": "system",
+    "mime_type": "application/msix",
+    "signatures": [],
+    "metadata_family": "zip"
+  },
+  {
+    "name": "Object file",
+    "extension": "o",
+    "category": "system",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Object file",
+    "extension": "obj",
+    "category": "system",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "RPM package",
+    "extension": "rpm",
+    "category": "system",
+    "mime_type": "application/x-rpm",
+    "signatures": []
+  },
+  {
+    "name": "Shared library",
+    "extension": "so",
+    "category": "system",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  },
+  {
+    "name": "Windows driver",
+    "extension": "sys",
+    "category": "system",
+    "mime_type": "application/vnd.microsoft.portable-executable",
+    "signatures": []
+  },
+  {
+    "name": "WebAssembly module",
+    "extension": "wasm",
+    "category": "system",
+    "mime_type": "application/wasm",
+    "signatures": []
+  },
+  {
+    "name": "Binary data",
+    "extension": "bin",
+    "category": "other",
+    "mime_type": "application/octet-stream",
+    "signatures": []
+  }
+]
